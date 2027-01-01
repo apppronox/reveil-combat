@@ -21,6 +21,9 @@ class ReveilApp extends StatelessWidget {
         title: 'Réveil Combat',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
+        // Les lignes ont une hauteur fixe : on suit la taille de texte du téléphone jusqu'à 130 %.
+        builder: (context, child) =>
+            MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: child!),
         home: Shell(store: store),
       );
 }
@@ -225,10 +228,13 @@ class _EventRow extends StatelessWidget {
         child: Row(children: [
           SizedBox(
             width: 76,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text('${d.day}', style: poster(38)),
-              Text(days[d.weekday - 1], style: const TextStyle(color: dim, fontSize: 13)),
-            ]),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(children: [
+                Text('${d.day}', style: poster(38)),
+                Text(days[d.weekday - 1], style: const TextStyle(color: dim, fontSize: 13)),
+              ]),
+            ),
           ),
           Expanded(
             child: Padding(
@@ -244,14 +250,16 @@ class _EventRow extends StatelessWidget {
                           color: event.isNumbered ? bell : dim,
                           fontSize: 14,
                           fontWeight: FontWeight.w600)),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                        f == null
-                            ? 'Affiche à venir'
-                            : '${f.red.lastName}\n${f.blue.lastName}',
-                        style: poster(20)),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                          f == null
+                              ? 'Affiche à venir'
+                              : '${f.red.lastName}\n${f.blue.lastName}',
+                          style: poster(20)),
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(

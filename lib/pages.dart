@@ -253,8 +253,8 @@ class BoutRow extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _name(fight.red, false),
-                  _name(fight.blue, true),
+                  Flexible(child: _name(fight.red, false)),
+                  Flexible(child: _name(fight.blue, true)),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     Icon(fight.done ? Icons.check : alertIcon(mode), size: 18, color: on ? bell : dim),
                     const SizedBox(width: 6),
