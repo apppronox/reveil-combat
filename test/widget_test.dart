@@ -48,6 +48,12 @@ void main() {
     expect(e.isOn(DateTime(2027, 1, 17, 12)), isFalse);
   });
 
+  test('carte incomplète : la soirée garde son premier horaire', () {
+    final j = calendar();
+    (j['events'][0]['fights'] as List).removeAt(0);
+    expect(parseEvents(j).first.start, DateTime(2027, 1, 16, 23));
+  });
+
   test('soirée sans horaire et textes', () {
     final e = parseEvents(calendar()).last;
     expect(e.start, isNull);

@@ -78,14 +78,15 @@ class Event {
   Fight? get mainFight =>
       fights.isEmpty || fights.last.section == 'announced' ? null : fights.last;
 
-  /// Début de la première partie qui a vraiment des combats.
+  /// Début de la soirée. Tant que la carte est incomplète, on garde l'horaire
+  /// le plus tôt ; ensuite, celui de la première partie qui a des combats.
   DateTime? get start {
-    for (final s in const ['early_prelims', 'prelims', 'main']) {
-      if (times[s] != null && (fights.isEmpty || fights.any((f) => f.section == s))) {
-        return times[s];
-      }
-    }
-    final all = times.values.toList()..sort();
+    final complete = fights.any((f) => f.section == 'prelims') &&
+        !fights.any((f) => f.section == 'announced');
+    final all = [
+      for (final t in times.entries)
+        if (!complete || fights.any((f) => f.section == t.key)) t.value
+    ]..sort();
     return all.isEmpty ? null : all.first;
   }
 
