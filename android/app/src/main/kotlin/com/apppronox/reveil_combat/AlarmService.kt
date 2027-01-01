@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -44,8 +45,8 @@ class AlarmService : Service() {
         } else {
             startForeground(10, notification)
         }
-        ring()
         handler.removeCallbacksAndMessages(null)
+        ring()
         handler.postDelayed({ stopSelf() }, MAX_MS)
         return START_REDELIVER_INTENT
     }
@@ -87,22 +88,32 @@ class AlarmService : Service() {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         // Certains téléphones n'ont pas de sonnerie d'alarme par défaut : on essaie la suivante.
-        for (type in listOf(RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE, RingtoneManager.TYPE_NOTIFICATION)) {
-            val uri = RingtoneManager.getDefaultUri(type) ?: continue
+        val prefs = Alerts.prefs(this)
+        val sounds = listOfNotNull(
+            prefs.getString("ringtone", null)?.let(Uri::parse),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        )
+        val ramp = prefs.getBoolean("ramp", true)
+        for (uri in sounds) {
             val candidate = MediaPlayer()
             try {
                 candidate.setAudioAttributes(attributes)
                 candidate.setDataSource(this, uri)
                 candidate.isLooping = true
                 candidate.prepare()
+                if (ramp) candidate.setVolume(0.08f, 0.08f)
                 candidate.start()
                 player = candidate
+                if (ramp) raise(candidate, 1)
                 break
             } catch (e: Exception) {
                 candidate.release()
             }
         }
 
+        if (!prefs.getBoolean("vibrate", true)) return
         val pattern = longArrayOf(0, 800, 600)
         @Suppress("DEPRECATION")
         val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
@@ -112,6 +123,17 @@ class AlarmService : Service() {
         } else {
             vibrator.vibrate(pattern, 0, attributes)
         }
+    }
+
+    /** De presque rien au plein volume en 30 secondes. */
+    private fun raise(target: MediaPlayer, second: Int) {
+        handler.postDelayed({
+            if (player === target) {
+                val v = 0.08f + 0.92f * second / 30f
+                target.setVolume(v, v)
+                if (second < 30) raise(target, second + 1)
+            }
+        }, 1000)
     }
 
     private fun silence() {

@@ -1,6 +1,8 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import 'card.dart';
+import 'calendar.dart';
+import 'store.dart';
 
 /// Coin rouge, coin bleu, et l'aubergine qu'ils donnent une fois mélangés.
 const night = Color(0xFF1D1630);
@@ -23,6 +25,18 @@ ThemeData buildTheme() => ThemeData(
         onPrimary: night,
         surface: night,
         onSurface: bone,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: mat,
+        indicatorColor: bell,
+        height: 68,
+        iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
+            color: s.contains(WidgetState.selected) ? night : dim)),
+        labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
+            fontFamily: 'FiraSans',
+            fontSize: 13,
+            fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w400,
+            color: s.contains(WidgetState.selected) ? bone : dim)),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: mat,
@@ -48,13 +62,15 @@ class CountryLine extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Text.rich(
+  Widget build(BuildContext context) => fighter.country == null
+      ? const SizedBox.shrink()
+      : Text.rich(
         TextSpan(children: [
           if (fighter.flag.isNotEmpty)
             TextSpan(
                 text: '${fighter.flag} ',
                 style: const TextStyle(fontFamilyFallback: ['Emoji'])),
-          TextSpan(text: fighter.country ?? 'Pays inconnu'),
+          TextSpan(text: fighter.country),
         ]),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -77,10 +93,22 @@ class Portrait extends StatelessWidget {
       color: color,
       child: photo == null
           ? silhouette
-          : Image.asset(photo,
+          // Photo embarquée, sinon téléchargée une fois puis gardée, sinon silhouette.
+          : Image.asset('assets/calendar/$photo',
               fit: BoxFit.cover,
               alignment: const Alignment(0, -0.7),
-              errorBuilder: (_, __, ___) => silhouette),
+              width: double.infinity,
+              height: double.infinity,
+              excludeFromSemantics: true,
+              errorBuilder: (_, __, ___) => CachedNetworkImage(
+                    imageUrl: '$dataUrl$photo',
+                    fit: BoxFit.cover,
+                    width: double.infinity,
+                    height: double.infinity,
+                    alignment: const Alignment(0, -0.7),
+                    placeholder: (_, __) => silhouette,
+                    errorWidget: (_, __, ___) => silhouette,
+                  )),
     );
   }
 }

@@ -4,12 +4,14 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
 
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -19,18 +21,19 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
-                        "schedule" -> {
-                            val keys = listOf(
-                                Alerts.EXTRA_TITLE, Alerts.EXTRA_BODY, Alerts.EXTRA_MODE,
-                                Alerts.EXTRA_RED, Alerts.EXTRA_BLUE,
-                                Alerts.EXTRA_RED_PHOTO, Alerts.EXTRA_BLUE_PHOTO
-                            )
-                            val extras = mutableMapOf<String, String>()
-                            for (key in keys) call.argument<String>(key)?.let { extras[key] = it }
-                            Alerts.schedule(this, extras, call.argument<Int>("delaySeconds") ?: 10)
+                        "sync" -> {
+                            Alerts.prefs(this).edit()
+                                .putBoolean("vibrate", call.argument<Boolean>("vibrate") ?: true)
+                                .putBoolean("ramp", call.argument<Boolean>("ramp") ?: true)
+                                .apply()
+                            Alerts.sync(this, call.argument<String>("alerts") ?: "[]")
                             result.success(null)
                         }
-                        "cancel" -> { Alerts.cancel(this); result.success(null) }
+                        "test" -> {
+                            Alerts.schedule(this, JSONObject(call.argument<String>("alert") ?: "{}"))
+                            result.success(null)
+                        }
+                        "pickRingtone" -> { pickRingtone(); result.success(null) }
                         "status" -> result.success(status())
                         "allowNotifications" -> { allowNotifications(); result.success(null) }
                         "allowFullScreen" -> { allowFullScreen(); result.success(null) }
@@ -48,18 +51,19 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun status(): Map<String, Boolean> {
+    private fun status(): Map<String, Any?> {
         val nm = Alerts.manager(this)
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         return mapOf(
             "notifications" to (Build.VERSION.SDK_INT < 24 || nm.areNotificationsEnabled()),
             "fullScreen" to (Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent()),
-            "volume" to (audio.getStreamVolume(AudioManager.STREAM_ALARM) > 0)
+            "volume" to (audio.getStreamVolume(AudioManager.STREAM_ALARM) > 0),
+            "ringtone" to ringtoneName()
         )
     }
 
     private fun allowNotifications() {
-        val prefs = getSharedPreferences("native", Context.MODE_PRIVATE)
+        val prefs = Alerts.prefs(this)
         val permission = Manifest.permission.POST_NOTIFICATIONS
         if (Build.VERSION.SDK_INT >= 33 &&
             (!prefs.getBoolean("asked", false) || shouldShowRequestPermissionRationale(permission))
@@ -82,5 +86,44 @@ class MainActivity : FlutterActivity() {
                 Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))
             )
         }
+    }
+
+    private fun ringtoneName(): String? = try {
+        Alerts.prefs(this).getString("ringtone", null)
+            ?.let { RingtoneManager.getRingtone(this, Uri.parse(it))?.getTitle(this) }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun pickRingtone() {
+        val current = Alerts.prefs(this).getString("ringtone", null)?.let(Uri::parse)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        @Suppress("DEPRECATION")
+        startActivityForResult(
+            Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, current),
+            PICK_RINGTONE
+        )
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != PICK_RINGTONE) {
+            @Suppress("DEPRECATION")
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        @Suppress("DEPRECATION")
+        val uri = data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        if (resultCode == RESULT_OK && uri != null) {
+            Alerts.prefs(this).edit().putString("ringtone", uri.toString()).apply()
+        }
+    }
+
+    private companion object {
+        const val PICK_RINGTONE = 7
     }
 }

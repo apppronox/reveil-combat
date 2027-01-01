@@ -1,0 +1,8 @@
+{
+  "_aide": "Horaires par soirée (nom de la page Wikipédia). tz = fuseau des heures indiquées. confirme = annoncé par le diffuseur. Sans entrée : règle habituelle pour l'Amérique, sinon date seule.",
+  "UFC Fight Night: Rodríguez vs. Garcia": { "tz": "America/New_York", "prelims": "17:00", "main": "20:00", "confirme": true },
+  "UFC 336": { "tz": "America/New_York", "early_prelims": "17:00", "prelims": "19:00", "main": "21:00", "confirme": false },
+  "UFC 337": { "tz": "America/New_York", "early_prelims": "16:00", "prelims": "18:00", "main": "20:00", "confirme": true },
+  "UFC Fight Night 302": { "tz": "America/New_York", "prelims": "13:00", "main": "16:00", "confirme": false },
+  "UFC Fight Night 303": { "tz": "Asia/Tokyo", "prelims": "08:00", "main": "11:00", "confirme": false }
+}

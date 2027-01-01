@@ -8,9 +8,13 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
 
-/** Programmation des alertes. Un futur message du serveur appellera aussi [schedule]. */
+/** Programmation des alertes sur le téléphone. */
 object Alerts {
     const val EXTRA_TITLE = "title"
     const val EXTRA_BODY = "body"
@@ -39,21 +43,50 @@ object Alerts {
     fun openApp(c: Context): PendingIntent =
         PendingIntent.getActivity(c, 1, Intent(c, MainActivity::class.java), IMMUTABLE)
 
-    private fun pending(c: Context, extras: Map<String, String>): PendingIntent {
+    private val textKeys = listOf(
+        EXTRA_TITLE, EXTRA_BODY, EXTRA_MODE, EXTRA_RED, EXTRA_BLUE, EXTRA_RED_PHOTO, EXTRA_BLUE_PHOTO
+    )
+
+    fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("native", Context.MODE_PRIVATE)
+
+    /** L'adresse unique distingue les alertes entre elles ; les textes ne comptent pas. */
+    private fun pending(c: Context, alert: JSONObject): PendingIntent {
         val intent = Intent(c, AlarmReceiver::class.java)
-        extras.forEach { (key, value) -> intent.putExtra(key, value) }
+            .setData(Uri.parse("reveil://alerte/" + Uri.encode(alert.getString("id"))))
+        for (key in textKeys) if (!alert.isNull(key)) intent.putExtra(key, alert.getString(key))
         return PendingIntent.getBroadcast(c, 2, intent, IMMUTABLE)
     }
 
-    fun schedule(c: Context, extras: Map<String, String>, delaySeconds: Int) {
+    fun schedule(c: Context, alert: JSONObject) {
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val at = System.currentTimeMillis() + delaySeconds * 1000L
-        am.setAlarmClock(AlarmManager.AlarmClockInfo(at, openApp(c)), pending(c, extras))
+        val at = alert.getLong("at")
+        if (alert.optString(EXTRA_MODE) == MODE_ALARM) {
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(at, openApp(c)), pending(c, alert))
+        } else {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(c, alert))
+        }
     }
 
-    fun cancel(c: Context) {
+    /** Remplace toutes les alertes et les garde pour les reprogrammer après un redémarrage. */
+    fun sync(c: Context, json: String) {
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        am.cancel(pending(c, emptyMap()))
+        val fresh = JSONArray(json)
+        val old = JSONArray(prefs(c).getString("alerts", "[]"))
+        val kept = (0 until fresh.length()).map { fresh.getJSONObject(it).getString("id") }.toSet()
+        for (i in 0 until old.length()) {
+            val alert = old.getJSONObject(i)
+            if (alert.getString("id") !in kept) am.cancel(pending(c, alert))
+        }
+        prefs(c).edit().putString("alerts", json).apply()
+        for (i in 0 until fresh.length()) schedule(c, fresh.getJSONObject(i))
+    }
+
+    fun restore(c: Context) {
+        val saved = JSONArray(prefs(c).getString("alerts", "[]"))
+        for (i in 0 until saved.length()) {
+            val alert = saved.getJSONObject(i)
+            if (alert.getLong("at") > System.currentTimeMillis()) schedule(c, alert)
+        }
     }
 
     fun builder(c: Context, channel: String): Notification.Builder {
@@ -78,7 +111,16 @@ class AlarmReceiver : BroadcastReceiver() {
                 .setAutoCancel(true)
             @Suppress("DEPRECATION")
             if (Build.VERSION.SDK_INT < 26) n.setDefaults(Notification.DEFAULT_ALL)
-            Alerts.manager(c).notify(20, n.build())
+            Alerts.manager(c).notify(intent.dataString.hashCode(), n.build())
+        }
+    }
+}
+
+/** Android oublie les alarmes au redémarrage et à la mise à jour de l'app. */
+class RestoreReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            Alerts.restore(c)
         }
     }
 }

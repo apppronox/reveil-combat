@@ -1,67 +1,97 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:reveil_combat/card.dart';
+import 'package:reveil_combat/calendar.dart';
 import 'package:reveil_combat/main.dart';
+import 'package:reveil_combat/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-FightCard demo() => FightCard.fromJson(
-    jsonDecode(File('assets/card/demo.json').readAsStringSync()) as Map<String, dynamic>);
+Map<String, Object?> fight(String section, String a, String b) => {
+      'id': '$a-$b', 'section': section, 'category': 'Poids légers', 'rounds': 3,
+      'title': false, 'done': false,
+      'red': {'name': 'Un $a', 'code': 'BR', 'country': 'Brésil'},
+      'blue': {'name': 'Un $b'},
+    };
+
+Map<String, dynamic> calendar() => jsonDecode(jsonEncode({
+      'generated': '2099-01-01T00:00:00Z',
+      'events': [
+        {
+          'id': 'e1', 'title': 'UFC 999: D vs. E', 'date': '2027-01-16', 'city': 'Dallas',
+          'confirmed': true,
+          'times': {
+            'prelims': DateTime(2027, 1, 16, 23).toUtc().toIso8601String(),
+            'main': DateTime(2027, 1, 17, 2).toUtc().toIso8601String(),
+          },
+          'fights': [
+            fight('prelims', 'Alpha', 'Bravo'),
+            fight('main', 'Charlie', 'Delta'),
+            fight('main', 'Echo', 'Foxtrot'),
+          ],
+        },
+        {'id': 'e2', 'title': 'UFC Fight Night 1', 'date': '2027-02-07', 'city': 'Sydney',
+          'times': null, 'fights': <Object>[]},
+      ],
+    })) as Map<String, dynamic>;
 
 void main() {
-  test('la soirée avance combat par combat puis se termine', () {
-    final card = demo();
-    final evening = FightNight(card.fights);
-    for (final f in card.fights) {
-      expect(evening.advance(), f);
-    }
-    expect(evening.advance(), isNull);
-    expect(evening.over, isTrue);
+  tearDown(() => now = DateTime.now);
+
+  test('heures estimées et nuit à cheval sur deux jours', () {
+    final e = parseEvents(calendar()).first;
+    expect(e.estimate(e.fights[0]), DateTime(2027, 1, 16, 23));
+    expect(e.estimate(e.fights[2]), DateTime(2027, 1, 17, 2, 25));
+    expect(e.isOn(DateTime(2027, 1, 15, 22)), isFalse);
+    expect(e.isOn(DateTime(2027, 1, 16, 9)), isTrue);
+    expect(e.isOn(DateTime(2027, 1, 17, 3)), isTrue);
+    expect(e.isOn(DateTime(2027, 1, 17, 12)), isFalse);
   });
 
-  test('drapeau et date en français', () {
-    expect(demo().fights.last.blue.flag, '🇧🇷');
-    expect(frenchDate(DateTime(2027, 1, 1, 23)), 'Vendredi 1er janvier à 23 h');
-    expect(frenchDate(DateTime(2027, 1, 10, 4, 30)), 'Dimanche 10 janvier à 4 h 30');
+  test('soirée sans horaire et textes', () {
+    final e = parseEvents(calendar()).last;
+    expect(e.start, isNull);
+    expect(e.isOn(DateTime(2027, 2, 7, 15)), isTrue);
+    expect(countdown(const Duration(days: 15, hours: 7)), '15 jours');
+    expect(countdown(const Duration(days: 1, hours: 4)), '1 jour 4 h');
+    expect(countdown(const Duration(minutes: 200)), '3 h 20 min');
+    expect(frDay(DateTime(2027, 1, 1)), 'vendredi 1er janvier');
   });
 
-  testWidgets('seul le combat choisi programme un réveil', (tester) async {
+  testWidgets('choisir un réveil le programme 10 minutes avant', (tester) async {
+    now = () => DateTime(2027, 1, 1, 16);
     tester.view.physicalSize = const Size(1080, 3600);
     tester.view.devicePixelRatio = 2.6;
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
-    final scheduled = <Map<Object?, Object?>>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('reveil/alerts'),
-      (call) async {
-        if (call.method == 'schedule') scheduled.add(call.arguments as Map<Object?, Object?>);
-        if (call.method == 'status') {
-          return <String, bool>{'notifications': true, 'fullScreen': true, 'volume': true};
-        }
-        return null;
-      },
-    );
-    await tester.pumpWidget(ReveilApp(card: demo()));
+    SharedPreferences.setMockInitialValues({'calendar': jsonEncode(calendar())});
+    var alerts = <dynamic>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'sync') {
+        alerts = jsonDecode((call.arguments as Map)['alerts'] as String) as List;
+      }
+      return call.method == 'status' ? <String, Object?>{'notifications': true} : null;
+    });
+    final store = (await tester.runAsync(Store.open))!;
+    await tester.pumpWidget(ReveilApp(store: store));
     await tester.pumpAndSettle();
+    expect(find.text('15 jours'), findsOneWidget);
 
-    await tester.tap(find.text('Brandt')); // combat 2
+    await tester.tap(find.text('Me prévenir'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Réveil'));
     await tester.pumpAndSettle();
+    expect(alerts, hasLength(1));
+    expect(alerts.single['title'], 'Echo contre Foxtrot');
+    expect(alerts.single['at'], DateTime(2027, 1, 17, 2, 15).millisecondsSinceEpoch);
+
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
-    expect(find.text('1 réveil'), findsOneWidget);
-
-    await tester.tap(find.text('Tester'));
+    await tester.tap(find.text('À venir'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Commencer la soirée'));
+    expect(find.text('Février 2027'), findsOneWidget);
+    expect(find.text('1 alerte'), findsOneWidget);
+    await tester.tap(find.text('Paramètres'));
     await tester.pumpAndSettle();
-    expect(scheduled, isEmpty);
-    await tester.tap(find.text('Terminer le combat 1 sur 6'));
-    await tester.pumpAndSettle();
-    expect(scheduled.single['title'], 'Brandt contre Keller');
-    expect(scheduled.single['mode'], 'alarm');
+    expect(find.text('Sonnerie du réveil'), findsOneWidget);
   });
 }

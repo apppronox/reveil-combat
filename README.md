@@ -1,18 +1,20 @@
 # Réveil Combat
 
-App Android (Flutter) qui sonne quand le combat choisi est sur le point de commencer.
+App Android (Flutter) qui prévient avant les combats UFC choisis. Aucun service payant.
 
-- `lib/card.dart` : carte, combattants, déroulé de la soirée
+- `lib/calendar.dart` : soirées, combats, estimation des horaires
+- `lib/store.dart` : données, choix d'alertes, réglages
 - `lib/look.dart` : couleurs, portraits, drapeaux
-- `lib/main.dart` : écrans
-- `tool/fetch_card.mjs` : récupère la prochaine carte à la fabrication
-- `android/.../*.kt` : réveil natif (AlarmManager, service, écran plein écran)
-- `.github/workflows/build.yml` : analyse, tests et fabrication de l'APK
+- `lib/main.dart`, `lib/pages.dart` : écrans
+- `android/.../*.kt` : réveil natif
+- `tool/calendrier.mjs`, `tool/recadrer.py` : calendrier et photos, toutes les 6 h, publiés dans la branche `data`
+- `data/horaires.json` : horaires à corriger à la main si besoin
 
-Sans le secret `UFCALENDAR_API_KEY`, l'app affiche une carte fictive. Le déroulé en direct reste simulé.
-L'offre gratuite d'UFCalendar est réservée à un usage non commercial : il faut une offre payante avant la pub.
+Les heures de chaque combat sont des **estimations**. Le signal en direct n'est pas encore branché.
 
-Polices : Anton et Fira Sans (SIL Open Font License).
+**Le dépôt doit rester public** : l'app lit la branche `data` sans clé.
 
-`ci/debug.keystore` est une clé de TEST publique : elle permet seulement d'installer
-une mise à jour de test par-dessus la précédente. Ne jamais l'utiliser pour le Play Store.
+Données : Wikipédia (CC BY-SA 4.0) et Wikidata (CC0). Photos : Wikimedia Commons, crédit affiché dans l'app.
+Polices : Anton et Fira Sans (SIL Open Font License). Projet indépendant, sans lien avec l'UFC.
+
+`ci/debug.keystore` est une clé de TEST publique, à ne jamais utiliser pour le Play Store.

@@ -1,566 +1,449 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-import 'card.dart';
+import 'calendar.dart';
 import 'look.dart';
-
-const _channel = MethodChannel('reveil/alerts');
+import 'pages.dart';
+import 'store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(ReveilApp(card: await loadCard()));
+  runApp(ReveilApp(store: await Store.open()));
 }
-
-/// Vraie carte si elle a été récupérée à la fabrication, sinon carte de démo.
-Future<FightCard> loadCard() async {
-  try {
-    return _parse(await rootBundle.loadString('assets/card/live.json'));
-  } catch (_) {
-    return _parse(await rootBundle.loadString('assets/card/demo.json'));
-  }
-}
-
-FightCard _parse(String s) => FightCard.fromJson(jsonDecode(s) as Map<String, dynamic>);
 
 class ReveilApp extends StatelessWidget {
-  const ReveilApp({super.key, required this.card});
-  final FightCard card;
+  const ReveilApp({super.key, required this.store});
+  final Store store;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Réveil Combat',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
-        home: HomePage(card: card),
+        home: Shell(store: store),
       );
 }
 
-class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.card});
-  final FightCard card;
+class Shell extends StatefulWidget {
+  const Shell({super.key, required this.store});
+  final Store store;
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  State<Shell> createState() => _ShellState();
 }
 
-class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
-  late final evening = FightNight(widget.card.fights);
-  final Map<String, AlertMode> modes = {};
-  Map<String, bool> status = {};
-  int delay = 10;
-  String? message;
+class _ShellState extends State<Shell> with WidgetsBindingObserver {
+  int tab = 0;
+  Timer? _minute;
 
-  AlertMode modeOf(Fight f) => modes[f.id] ?? AlertMode.none;
+  Store get store => widget.store;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _load();
-    _refreshStatus();
+    _minute = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {}); // fait avancer le compte à rebours
+    });
+    store.readStatus();
+    store.refresh();
   }
 
   @override
   void dispose() {
+    _minute?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshStatus();
-  }
-
-  Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      for (final f in widget.card.fights) {
-        modes[f.id] = AlertMode.values[(prefs.getInt('mode_${f.id}') ?? 0).clamp(0, 2)];
-      }
-    });
-  }
-
-  Future<void> _refreshStatus() async {
-    final s = await _channel.invokeMapMethod<String, bool>('status');
-    if (mounted) setState(() => status = s ?? {});
-  }
-
-  Future<void> _setMode(Fight f, AlertMode m) async {
-    setState(() => modes[f.id] = m);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('mode_${f.id}', m.index);
-  }
-
-  Future<void> _advance() async {
-    final next = evening.advance();
-    final mode = next == null ? AlertMode.none : modeOf(next);
-    String text;
-    try {
-      await _channel.invokeMethod<void>('cancel');
-      if (next == null) {
-        text = 'La soirée est terminée.';
-      } else if (mode == AlertMode.none) {
-        text = '${next.names} : aucune alerte choisie pour ce combat.';
-      } else {
-        await _channel.invokeMethod<void>('schedule', {
-          'title': next.names,
-          'body': '${next.category}. Le combat va bientôt commencer.',
-          'mode': mode.name,
-          'delaySeconds': delay,
-          'red': next.red.lastName,
-          'blue': next.blue.lastName,
-          'redPhoto': next.red.photo,
-          'bluePhoto': next.blue.photo,
-        });
-        final what = mode == AlertMode.alarm ? 'Le réveil sonne' : 'La notification arrive';
-        text = '$what dans $delay secondes. Verrouille ton téléphone.';
-      }
-    } on PlatformException catch (e) {
-      text = "L'alerte n'a pas pu être programmée : ${e.message}";
+    if (state == AppLifecycleState.resumed) {
+      store.readStatus();
+      store.refresh();
     }
-    if (mounted) setState(() => message = text);
-  }
-
-  Future<void> _reset() async {
-    await _channel.invokeMethod<void>('cancel');
-    if (!mounted) return;
-    setState(() {
-      evening.reset();
-      message = null;
-    });
-  }
-
-  String get _summary {
-    final alarms = modes.values.where((m) => m == AlertMode.alarm).length;
-    final notes = modes.values.where((m) => m == AlertMode.notification).length;
-    if (alarms + notes == 0) return 'Touche un combat pour choisir ton alerte.';
-    return [
-      if (alarms > 0) '$alarms réveil${alarms > 1 ? 's' : ''}',
-      if (notes > 0) '$notes notification${notes > 1 ? 's' : ''}',
-    ].join(' et ');
   }
 
   @override
-  Widget build(BuildContext context) {
-    final card = widget.card;
-    final main = card.fights.last;
-    final others = card.fights.reversed.skip(1).toList();
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: ListView(
-          padding: EdgeInsets.only(bottom: 32 + MediaQuery.paddingOf(context).bottom),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 8, 14),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(card.title, style: poster(28)),
-                    const SizedBox(height: 4),
-                    Text(
-                      card.start == null ? 'Combattants inventés' : frenchDate(card.start!),
-                      style: const TextStyle(color: dim, fontSize: 16),
-                    ),
-                  ]),
-                ),
-                TextButton(onPressed: _openTest, child: const Text('Tester')),
-              ]),
-            ),
-            if (status['notifications'] == false)
-              const _Fix('Les notifications sont bloquées.', 'Autoriser', 'allowNotifications'),
-            if (status['fullScreen'] == false)
-              const _Fix("Le réveil ne peut pas s'afficher en plein écran.", 'Autoriser',
-                  'allowFullScreen'),
-            if (status['volume'] == false)
-              const _Fix('Le volume des alarmes est à zéro.', 'Régler', 'openSound'),
-            _MainEvent(main, modeOf(main), () => _openFight(main)),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-              child: Text(_summary,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            ),
-            for (var i = 0; i < others.length; i++) ...[
-              if (i == 0 || others[i].section != others[i - 1].section)
-                if (!(i == 0 && others[i].section == main.section))
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
-                    child: Text(
-                      switch (others[i].section) {
-                        'prelims' => 'Préliminaires',
-                        'early_prelims' => 'Premiers combats',
-                        _ => 'Carte principale',
-                      },
-                      style: poster(20),
-                    ),
-                  ),
-              _BoutRow(others[i], modeOf(others[i]), () => _openFight(others[i])),
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: store,
+        builder: (context, _) => Scaffold(
+          body: SafeArea(
+            bottom: false,
+            child: switch (tab) {
+              0 => TodayTab(store, key: const PageStorageKey('today')),
+              1 => UpcomingTab(store, key: const PageStorageKey('upcoming')),
+              _ => SettingsTab(store, key: const PageStorageKey('settings')),
+            },
+          ),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: tab,
+            onDestinationSelected: (i) => setState(() => tab = i),
+            destinations: const [
+              NavigationDestination(icon: Icon(Icons.sports_mma), label: 'Aujourd’hui'),
+              NavigationDestination(icon: Icon(Icons.calendar_month), label: 'À venir'),
+              NavigationDestination(icon: Icon(Icons.tune), label: 'Paramètres'),
             ],
-            if (!card.demo)
-              TextButton(
-                onPressed: () => _openUrl('https://www.ufcalendar.com'),
-                child: const Text('Data by UFCalendar'),
-              ),
-          ],
+          ),
         ),
+      );
+}
+
+/// Ce qui empêcherait une alerte de fonctionner.
+List<Widget> problems(Store store) => [
+      if (store.status['notifications'] == false)
+        const _Fix('Les notifications sont bloquées.', 'Autoriser', 'allowNotifications'),
+      if (store.status['fullScreen'] == false)
+        const _Fix("Le réveil ne peut pas s'afficher en plein écran.", 'Autoriser',
+            'allowFullScreen'),
+      if (store.status['volume'] == false)
+        const _Fix('Le volume des alarmes est à zéro.', 'Régler', 'openSound'),
+    ];
+
+class TodayTab extends StatelessWidget {
+  const TodayTab(this.store, {super.key});
+  final Store store;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = now();
+    final list = store.upcoming;
+    final today = list.where((e) => e.isOn(t)).toList();
+    return RefreshIndicator(
+      onRefresh: store.refresh,
+      child: ListView(
+        padding: const EdgeInsets.only(top: 16, bottom: 24),
+        children: [
+          ...problems(store),
+          if (list.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: Text(
+                  'Aucun combat dans le calendrier. Connecte-toi à internet, puis tire vers le bas pour actualiser.',
+                  style: TextStyle(fontSize: 17, height: 1.4)),
+            )
+          else if (today.isNotEmpty)
+            for (final e in today) ...[EventHeader(e), EventBody(store, e)]
+          else
+            ..._next(context, list.first, t),
+        ],
       ),
     );
   }
 
-  void _openFight(Fight f) => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (_) => _FightSheet(f, modeOf(f), (m) => _setMode(f, m)),
-      );
-
-  void _openTest() => showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        builder: (_) => StatefulBuilder(builder: (context, refresh) {
-          final n = evening.current;
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('Tester les alertes', style: poster(24)),
-                  const SizedBox(height: 8),
-                  Text(
-                    message ??
-                        'Fais avancer la soirée combat par combat. Ton alerte part à la fin du combat précédent.',
-                    style: const TextStyle(fontSize: 16, height: 1.4),
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    const Text('Délai', style: TextStyle(color: dim)),
-                    for (final s in const [10, 30, 120])
-                      ChoiceChip(
-                        label: Text(s < 60 ? '$s s' : '${s ~/ 60} min'),
-                        showCheckmark: false,
-                        selected: delay == s,
-                        selectedColor: bell,
-                        labelStyle: TextStyle(color: delay == s ? night : bone),
-                        onSelected: (_) {
-                          setState(() => delay = s);
-                          refresh(() {});
-                        },
-                      ),
-                  ]),
-                  const SizedBox(height: 14),
-                  FilledButton(
-                    onPressed: () async {
-                      await (evening.over ? _reset() : _advance());
-                      if (context.mounted) refresh(() {});
-                    },
-                    child: Text(evening.over
-                        ? 'Recommencer'
-                        : evening.notStarted
-                            ? 'Commencer la soirée'
-                            : 'Terminer le combat ${n + 1} sur ${widget.card.fights.length}'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
-      );
+  List<Widget> _next(BuildContext context, Event e, DateTime t) {
+    final wait = e.start != null
+        ? countdown(e.start!.difference(t))
+        : countdown(Duration(
+            days: DateTime.utc(e.date.year, e.date.month, e.date.day)
+                .difference(DateTime.utc(t.year, t.month, t.day))
+                .inDays));
+    final main = e.mainFight;
+    void open() => Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => EventPage(store, e)));
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text("Pas de combat aujourd'hui. Prochaine soirée dans",
+              style: TextStyle(color: dim, fontSize: 16)),
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(wait, style: poster(68, color: bell))),
+          const SizedBox(height: 8),
+          Text(e.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          Text('${whenLine(e)}, ${e.city}',
+              style: const TextStyle(color: dim, fontSize: 15, height: 1.4)),
+        ]),
+      ),
+      if (main != null)
+        MainEvent(main, store.modeOf(main), () => openFight(context, store, e, main)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+        child: TextButton(
+          onPressed: open,
+          child: Text(e.fights.isEmpty
+              ? 'Voir la soirée'
+              : 'Voir les ${e.fights.length} combats de la soirée'),
+        ),
+      ),
+    ];
+  }
 }
 
-Future<void> _openUrl(String url) => _channel.invokeMethod<void>('openUrl', {'url': url});
-
-String alertLabel(AlertMode m) => switch (m) {
-      AlertMode.none => 'Me prévenir',
-      AlertMode.notification => 'Notification',
-      AlertMode.alarm => 'Réveil',
-    };
-
-IconData alertIcon(AlertMode m) => switch (m) {
-      AlertMode.none => Icons.add_alert_outlined,
-      AlertMode.notification => Icons.notifications_active,
-      AlertMode.alarm => Icons.alarm_on,
-    };
-
-class _MainEvent extends StatelessWidget {
-  const _MainEvent(this.fight, this.mode, this.onTap);
-  final Fight fight;
-  final AlertMode mode;
-  final VoidCallback onTap;
+class UpcomingTab extends StatelessWidget {
+  const UpcomingTab(this.store, {super.key});
+  final Store store;
 
   @override
   Widget build(BuildContext context) {
-    final on = mode != AlertMode.none;
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        LayoutBuilder(builder: (context, box) {
-          final w = box.maxWidth;
-          final h = (w * 1.02).clamp(300.0, 460.0);
-          const lean = 56.0;
-          final half = w / 2 + lean / 2;
-          return SizedBox(
-            height: h,
-            child: Stack(children: [
-              Positioned(
-                left: 0, top: 0, bottom: 0, width: half - 2,
-                child: ClipPath(
-                    clipper: const Slant(left: true, lean: lean),
-                    child: Portrait(fight.red, red: true)),
-              ),
-              Positioned(
-                right: 0, top: 0, bottom: 0, width: half - 2,
-                child: ClipPath(
-                    clipper: const Slant(left: false, lean: lean),
-                    child: Portrait(fight.blue, red: false)),
-              ),
-              const Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0.38, 0.82],
-                      colors: [Color(0x001D1630), night],
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 20, right: 20, bottom: 0,
-                child: Column(children: [
-                  _name(fight.red, Alignment.centerLeft),
-                  _name(fight.blue, Alignment.centerRight),
-                ]),
-              ),
-            ]),
-          );
-        }),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(
-              '${fight.title ? 'Combat pour le titre' : 'Combat principal'}, ${fight.category.toLowerCase()}, ${fight.rounds} rounds',
-              style: const TextStyle(color: dim, fontSize: 15),
+    final list = store.upcoming;
+    return RefreshIndicator(
+      onRefresh: store.refresh,
+      child: ListView(
+        padding: const EdgeInsets.only(top: 16, bottom: 24),
+        children: [
+          if (list.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: Text('Aucune soirée annoncée pour le moment.'),
             ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              style: on
-                  ? null
-                  : FilledButton.styleFrom(backgroundColor: bone, foregroundColor: night),
-              onPressed: onTap,
-              icon: Icon(alertIcon(mode)),
-              label: Text(on ? '${alertLabel(mode)} activé${mode == AlertMode.alarm ? '' : 'e'}' : alertLabel(mode)),
-            ),
-          ]),
-        ),
-      ]),
+          for (var i = 0; i < list.length; i++) ...[
+            if (i == 0 || list[i].startOrDay.month != list[i - 1].startOrDay.month)
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, i == 0 ? 4 : 28, 20, 10),
+                child: Text(
+                    '${cap(months[list[i].startOrDay.month - 1])} ${list[i].startOrDay.year}',
+                    style: poster(28)),
+              ),
+            _EventRow(store, list[i]),
+          ],
+        ],
+      ),
     );
   }
-
-  Widget _name(Fighter f, Alignment side) => Align(
-        alignment: side,
-        child: Column(
-          crossAxisAlignment: side == Alignment.centerLeft
-              ? CrossAxisAlignment.start
-              : CrossAxisAlignment.end,
-          children: [
-            FittedBox(fit: BoxFit.scaleDown, child: Text(f.lastName, style: poster(50))),
-            CountryLine(f),
-          ],
-        ),
-      );
 }
 
-class _BoutRow extends StatelessWidget {
-  const _BoutRow(this.fight, this.mode, this.onTap);
-  final Fight fight;
-  final AlertMode mode;
-  final VoidCallback onTap;
+class _EventRow extends StatelessWidget {
+  const _EventRow(this.store, this.event);
+  final Store store;
+  final Event event;
 
   @override
   Widget build(BuildContext context) {
-    final on = mode != AlertMode.none;
+    final d = event.startOrDay;
+    final f = event.mainFight;
+    final alerts = event.fights.where((f) => store.modeOf(f) != AlertMode.none).length;
     return InkWell(
-      onTap: onTap,
+      onTap: () => Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => EventPage(store, event))),
       child: Container(
-        height: 124,
+        height: 116,
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: mat, width: 2))),
         child: Row(children: [
           SizedBox(
-            width: 84,
-            height: double.infinity,
-            child: ClipPath(
-                clipper: const Slant(left: true, lean: 20),
-                child: Portrait(fight.red, red: true)),
+            width: 76,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text('${d.day}', style: poster(38)),
+              Text(days[d.weekday - 1], style: const TextStyle(color: dim, fontSize: 13)),
+            ]),
           ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _name(fight.red, false),
-                  _name(fight.blue, true),
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Icon(alertIcon(mode), size: 18, color: on ? bell : dim),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(on ? alertLabel(mode) : fight.category,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: on ? bell : dim,
-                              fontSize: 14,
-                              fontWeight: on ? FontWeight.w600 : FontWeight.w400)),
-                    ),
-                  ]),
+                  Text(event.title.split(':').first,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: event.isNumbered ? bell : dim,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600)),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                        f == null
+                            ? 'Affiche à venir'
+                            : '${f.red.lastName}\n${f.blue.lastName}',
+                        style: poster(20)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                      alerts > 0
+                          ? '$alerts alerte${alerts > 1 ? 's' : ''}'
+                          : event.city.split(',').first,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: alerts > 0 ? bell : dim, fontSize: 14)),
                 ],
               ),
             ),
           ),
-          SizedBox(
-            width: 84,
-            height: double.infinity,
-            child: ClipPath(
-                clipper: const Slant(left: false, lean: 20),
-                child: Portrait(fight.blue, red: false)),
-          ),
+          if (f != null)
+            SizedBox(
+              width: 140,
+              child: Stack(children: [
+                Positioned(
+                  left: 0, top: 0, bottom: 0, width: 78,
+                  child: ClipPath(
+                      clipper: const _Band(), child: Portrait(f.red, red: true)),
+                ),
+                Positioned(
+                  right: 0, top: 0, bottom: 0, width: 78,
+                  child: ClipPath(
+                      clipper: const Slant(left: false, lean: 18),
+                      child: Portrait(f.blue, red: false)),
+                ),
+              ]),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.only(right: 16),
+              child: Icon(Icons.chevron_right, color: dim),
+            ),
         ]),
       ),
     );
   }
-
-  Widget _name(Fighter f, bool right) {
-    final flag = Text(f.flag,
-        style: const TextStyle(fontSize: 16, fontFamilyFallback: ['Emoji']));
-    final name = Flexible(
-      child: FittedBox(
-          fit: BoxFit.scaleDown, child: Text(f.lastName, style: poster(23))),
-    );
-    return Row(
-      mainAxisAlignment: right ? MainAxisAlignment.end : MainAxisAlignment.start,
-      children: right
-          ? [name, const SizedBox(width: 7), flag]
-          : [flag, const SizedBox(width: 7), name],
-    );
-  }
 }
 
-class _FightSheet extends StatefulWidget {
-  const _FightSheet(this.fight, this.initial, this.onChanged);
-  final Fight fight;
-  final AlertMode initial;
-  final ValueChanged<AlertMode> onChanged;
-
+/// Bande penchée des deux côtés.
+class _Band extends CustomClipper<Path> {
+  const _Band();
   @override
-  State<_FightSheet> createState() => _FightSheetState();
+  Path getClip(Size s) => Path()
+    ..moveTo(18, 0)
+    ..lineTo(s.width, 0)
+    ..lineTo(s.width - 18, s.height)
+    ..lineTo(0, s.height)
+    ..close();
+  @override
+  bool shouldReclip(_Band old) => false;
 }
 
-class _FightSheetState extends State<_FightSheet> {
-  late AlertMode mode = widget.initial;
+class SettingsTab extends StatelessWidget {
+  const SettingsTab(this.store, {super.key});
+  final Store store;
 
   @override
   Widget build(BuildContext context) {
-    final f = widget.fight;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: Text(f.red.name, style: poster(24))),
-            const SizedBox(width: 16),
-            Expanded(
-                child: Text(f.blue.name, textAlign: TextAlign.right, style: poster(24))),
-          ]),
-          const SizedBox(height: 10),
-          const Row(children: [
-            Expanded(child: SizedBox(height: 4, child: ColoredBox(color: redCorner))),
-            Expanded(child: SizedBox(height: 4, child: ColoredBox(color: blueCorner))),
-          ]),
-          const SizedBox(height: 6),
-          _compare(CountryLine(f.red), 'Pays', CountryLine(f.blue)),
-          if (f.red.record != null || f.blue.record != null)
-            _compare(Text(f.red.record ?? '–'), 'Palmarès', Text(f.blue.record ?? '–')),
-          if (f.red.nickname != null || f.blue.nickname != null)
-            _compare(Text(f.red.nickname ?? '–'), 'Surnom', Text(f.blue.nickname ?? '–')),
-          const SizedBox(height: 16),
-          for (final (m, title, detail) in const [
-            (AlertMode.alarm, 'Réveil', 'Sonne même en mode silencieux'),
-            (AlertMode.notification, 'Notification', 'Une alerte discrète'),
-            (AlertMode.none, 'Rien', 'Pas d’alerte pour ce combat'),
-          ])
-            _choice(m, title, detail),
-          for (final x in [f.red, f.blue])
-            if (x.credit != null)
-              InkWell(
-                onTap: x.source == null ? null : () => _openUrl(x.source!),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text('Photo de ${x.name} : ${x.credit}, recadrée',
-                      style: const TextStyle(color: dim, fontSize: 13)),
-                ),
-              ),
-        ]),
-      ),
-    );
-  }
+    final u = store.updated;
+    Future<void> test(AlertMode m) async {
+      await store.test(m);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(const SnackBar(
+            content: Text('Essai dans 10 secondes. Verrouille ton téléphone.')));
+    }
 
-  Widget _compare(Widget a, String label, Widget b) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7),
-        child: DefaultTextStyle.merge(
-          style: const TextStyle(fontSize: 16),
-          child: Row(children: [
-            Expanded(child: a),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(label, style: const TextStyle(color: dim, fontSize: 14)),
-            ),
-            Expanded(child: Align(alignment: Alignment.centerRight, child: b)),
-          ]),
+    return ListView(
+      padding: const EdgeInsets.only(top: 16, bottom: 32),
+      children: [
+        ...problems(store),
+        const _Group('Alertes'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 10),
+          child: Text("Me prévenir avant l'heure estimée du combat",
+              style: TextStyle(fontSize: 16)),
         ),
-      );
-
-  Widget _choice(AlertMode m, String title, String detail) {
-    final on = m == mode;
-    final ink = on ? night : bone;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: on ? bell : night,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () {
-            setState(() => mode = m);
-            widget.onChanged(m);
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(children: [
-              Icon(m == AlertMode.none ? Icons.notifications_off_outlined : alertIcon(m),
-                  color: ink),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title,
-                      style: TextStyle(color: ink, fontSize: 17, fontWeight: FontWeight.w600)),
-                  Text(detail, style: TextStyle(color: on ? night : dim, fontSize: 14)),
-                ]),
-              ),
-              if (on) const Icon(Icons.check, color: night),
-            ]),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: SegmentedButton<int>(
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              selectedBackgroundColor: bell,
+              selectedForegroundColor: night,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            segments: const [
+              ButtonSegment(value: 5, label: Text('5 min')),
+              ButtonSegment(value: 10, label: Text('10')),
+              ButtonSegment(value: 20, label: Text('20')),
+              ButtonSegment(value: 30, label: Text('30')),
+            ],
+            selected: {store.lead},
+            onSelectionChanged: (s) => store.setLead(s.first),
           ),
         ),
-      ),
+        const SizedBox(height: 12),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          title: const Text('Sonnerie du réveil'),
+          subtitle: Text(store.status['ringtone'] as String? ?? 'Sonnerie du téléphone',
+              style: const TextStyle(color: dim)),
+          trailing: const Icon(Icons.chevron_right, color: dim),
+          onTap: () => channel.invokeMethod<void>('pickRingtone'),
+        ),
+        SwitchListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          title: const Text('Volume progressif'),
+          subtitle: const Text('Monte en 30 secondes', style: TextStyle(color: dim)),
+          value: store.ramp,
+          onChanged: (v) => store.setFlag('ramp', v),
+        ),
+        SwitchListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          title: const Text('Vibreur'),
+          value: store.vibrate,
+          onChanged: (v) => store.setFlag('vibrate', v),
+        ),
+        const _Group('Essayer'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(children: [
+            Expanded(
+              child: FilledButton(
+                  onPressed: () => test(AlertMode.alarm), child: const Text('Réveil')),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: bone, foregroundColor: night),
+                  onPressed: () => test(AlertMode.notification),
+                  child: const Text('Notification')),
+            ),
+          ]),
+        ),
+        const _Group('Calendrier'),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          title: const Text('Actualiser'),
+          subtitle: Text(
+              [
+                if (u != null) 'Données du ${frDay(u)} à ${frTime(u)}.',
+                if (store.offline) 'Connexion impossible pour le moment.',
+              ].join(' '),
+              style: const TextStyle(color: dim)),
+          trailing: const Icon(Icons.refresh, color: dim),
+          onTap: store.refresh,
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
+          child: Text(
+              "Les heures sont à l'heure de ton téléphone. Celle de chaque combat est une estimation : elle dépend de la durée des combats précédents.",
+              style: TextStyle(color: dim, height: 1.4)),
+        ),
+        const _Group('À propos'),
+        for (final (title, detail, url) in const [
+          ('Wikipédia', 'Cartes et palmarès, licence CC BY-SA 4.0',
+              'https://en.wikipedia.org/wiki/List_of_UFC_events'),
+          ('Wikidata', 'Pays des combattants, domaine public', 'https://www.wikidata.org'),
+          ('Wikimedia Commons', 'Photos recadrées, crédit dans la fiche de chaque combat',
+              'https://commons.wikimedia.org'),
+        ])
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            title: Text(title),
+            subtitle: Text(detail, style: const TextStyle(color: dim)),
+            trailing: const Icon(Icons.open_in_new, color: dim, size: 20),
+            onTap: () => openUrl(url),
+          ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
+          child: Text("Application indépendante, sans lien avec l'UFC.",
+              style: TextStyle(color: dim)),
+        ),
+      ],
     );
   }
+}
+
+class _Group extends StatelessWidget {
+  const _Group(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+        child: Text(title, style: poster(22)),
+      );
 }
 
 class _Fix extends StatelessWidget {
@@ -579,7 +462,7 @@ class _Fix extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(child: Text(text)),
           TextButton(
-            onPressed: () => _channel.invokeMethod<void>(method),
+            onPressed: () => channel.invokeMethod<void>(method),
             child: Text(action),
           ),
         ]),

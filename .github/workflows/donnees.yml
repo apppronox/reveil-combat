@@ -1,0 +1,28 @@
+name: Calendrier des combats
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [tool/calendrier.mjs, tool/recadrer.py, data/**, .github/workflows/donnees.yml]
+permissions:
+  contents: write # met à jour la branche "data" lue par l'app
+concurrency: donnees
+jobs:
+  calendrier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reprendre les photos déjà préparées
+        run: git clone -q --depth 1 -b data "https://github.com/${{ github.repository }}" /tmp/avant || mkdir -p /tmp/avant
+      - run: pip install -q opencv-python-headless==4.10.0.84 "numpy<3"
+      - run: node tool/calendrier.mjs /tmp/sortie /tmp/avant
+      - run: python3 tool/recadrer.py /tmp/sortie
+      - name: Publier
+        run: |
+          cd /tmp/sortie
+          echo "Données : Wikipédia (CC BY-SA 4.0), Wikidata (CC0). Photos : Wikimedia Commons, auteur et licence de chaque photo dans calendar.json. Photos recadrées." > SOURCES.txt
+          git init -q -b data && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Calendrier"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" data

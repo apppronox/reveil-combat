@@ -6,7 +6,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:reveil_combat/calendar.dart';
 import 'package:reveil_combat/main.dart';
+import 'package:reveil_combat/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _fonts() async {
@@ -32,34 +34,42 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
-    final card = (await tester.runAsync(loadCard))!;
-    final n = card.fights.length;
-    SharedPreferences.setMockInitialValues({
-      'mode_${card.fights[n - 2].id}': 2,
-      'mode_${card.fights[n - 3].id}': 1,
-    });
+    SharedPreferences.setMockInitialValues({});
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('reveil/alerts'),
-      (call) async => call.method == 'status'
-          ? <String, bool>{'notifications': true, 'fullScreen': true, 'volume': true}
-          : null,
+      channel,
+      (call) async => call.method == 'status' ? <String, Object?>{'notifications': true} : null,
     );
+    final store = (await tester.runAsync(Store.open))!;
+    final e = store.upcoming.firstWhere((e) => e.mainFight != null);
+    final n = e.fights.length;
+    await store.setMode(e.fights[n - 2], AlertMode.alarm);
+    await store.setMode(e.fights[n - 3], AlertMode.notification);
+
     Future<void> shot(String name) async {
       await tester.pumpAndSettle();
       await tester.runAsync(() async {
         for (final e in find.byType(Image).evaluate()) {
-          await precacheImage((e.widget as Image).image, e);
+          await precacheImage((e.widget as Image).image, e, onError: (_, __) {});
         }
       });
       await tester.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('apercu/$name.png'));
     }
 
-    await tester.pumpWidget(ReveilApp(card: card));
-    await shot('1-accueil');
-    await tester.drag(find.byType(ListView), const Offset(0, -560));
-    await shot('2-carte');
-    await tester.tap(find.text(card.fights[n - 3].red.lastName).first);
-    await shot('3-combat');
+    await tester.pumpWidget(ReveilApp(store: store));
+    await shot('1-aujourdhui');
+    await tester.tap(find.text('À venir'));
+    await shot('2-a-venir');
+    await tester.tap(find.text('Paramètres'));
+    await shot('3-parametres');
+    final day = e.startOrDay;
+    now = () => DateTime(day.year, day.month, day.day, 9);
+    await tester.tap(find.text('Aujourd’hui'));
+    await shot('4-jour-de-combat');
+    await tester.drag(find.byType(ListView), const Offset(0, -640));
+    await shot('5-carte');
+    await tester.tap(find.text(e.fights[n - 2].red.lastName).first);
+    await shot('6-fiche');
+    now = DateTime.now;
   });
 }

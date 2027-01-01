@@ -11,9 +11,8 @@ key.properties
 upload*.keystore
 google-services.json
 .env
-# Cartes et photos récupérées à la fabrication
-assets/card/live.json
-assets/card/photos/*
-!assets/card/photos/.gitkeep
-.cache-card/
+# Calendrier copié depuis la branche "data" à la fabrication
+assets/calendar/calendar.json
+assets/calendar/photos/*
+!assets/calendar/photos/.gitkeep
 tool/apercu/
