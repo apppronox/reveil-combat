@@ -8,6 +8,7 @@ import 'look.dart';
 import 'night.dart';
 import 'pages.dart';
 import 'picks.dart';
+import 'results.dart';
 import 'store.dart';
 
 Future<void> main() async {
@@ -272,22 +273,24 @@ class UpcomingTab extends StatelessWidget {
               ),
             _EventRow(store, list[i]),
           ],
-          if (store.played.isNotEmpty)
+          if (store.past.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 28, 20, 4),
-              child: Text('Pronostics passés', style: poster(28)),
+              padding: const EdgeInsets.fromLTRB(20, 32, 20, 4),
+              child: Text('Résultats', style: poster(28)),
             ),
-          for (final e in store.played)
+          for (final e in store.past)
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
               title: Text(e.title),
               subtitle: Text(
-                  store.score(e).$2 > 0
-                      ? 'Ton score est prêt'
-                      : 'Résultats en attente',
+                  !e.fights.any((f) => f.method != null)
+                      ? '${cap(frDay(e.date))}, en attente'
+                      : store.score(e).$2 > 0
+                          ? '${cap(frDay(e.date))}, ton score est prêt'
+                          : cap(frDay(e.date)),
                   style: TextStyle(color: store.score(e).$2 > 0 ? bell : dim)),
               trailing: const Icon(Icons.chevron_right, color: dim),
-              onTap: () => openPicks(context, store, e),
+              onTap: () => openResults(context, store, e),
             ),
         ],
       ),

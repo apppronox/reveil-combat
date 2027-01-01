@@ -118,5 +118,22 @@ void main() {
     final grid = (await tester.runAsync(() => picksPng(store, e)))!;
     File('tool/apercu/11-grille.png').writeAsBytesSync(grid);
     now = DateTime.now;
+    // Dernière vraie soirée, avec des pronostics d'exemple.
+    final old = store.past.first;
+    for (final (i, f) in old.fights.indexed) {
+      await store.setPick(f, i % 3 == 0 ? f.blue.name : f.red.name);
+    }
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('À venir'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -5000));
+    await shot('12-liste-resultats');
+    await tester.tap(find.text(old.title));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(old.fights.last.red.lastName));
+    await shot('13-resultat-cache');
+    await tester.tap(find.text('Tout afficher, avec mon score'));
+    await shot('14-resultats');
   });
 }

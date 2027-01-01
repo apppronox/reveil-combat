@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'calendar.dart';
 import 'look.dart';
 import 'poster.dart';
+import 'results.dart';
 import 'store.dart';
 
 /// Accès aux pronostics d'une soirée.
@@ -35,30 +36,18 @@ class PicksButton extends StatelessWidget {
 void openPicks(BuildContext context, Store store, Event event) => Navigator.of(context)
     .push(MaterialPageRoute<void>(builder: (_) => PicksPage(store, event)));
 
-class PicksPage extends StatefulWidget {
+class PicksPage extends StatelessWidget {
   const PicksPage(this.store, this.event, {super.key});
   final Store store;
   final Event event;
 
   @override
-  State<PicksPage> createState() => _PicksPageState();
-}
-
-class _PicksPageState extends State<PicksPage> {
-  /// Les vainqueurs restent cachés tant que la personne ne les demande pas.
-  bool revealed = false;
-
-  @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(backgroundColor: night, surfaceTintColor: Colors.transparent),
         body: ListenableBuilder(
-          listenable: widget.store,
+          listenable: store,
           builder: (context, _) {
-            final s = widget.store;
-            // Le calendrier a pu être actualisé depuis l'ouverture de la page.
-            final e = s.events.where((x) => x.id == widget.event.id).firstOrNull ?? widget.event;
-            final n = s.pickCount(e);
-            final (good, judged) = s.score(e);
+            final e = store.latest(event);
             return ListView(
               padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.paddingOf(context).bottom),
               children: [
@@ -66,29 +55,19 @@ class _PicksPageState extends State<PicksPage> {
                 const SizedBox(height: 4),
                 Text(e.title, style: const TextStyle(color: dim, fontSize: 16)),
                 const SizedBox(height: 14),
-                if (judged > 0 && !revealed)
+                if (e.fights.any((f) => f.method != null))
                   FilledButton(
-                    onPressed: () => setState(() => revealed = true),
-                    child: const Text('Voir mon score et les vainqueurs'),
+                    onPressed: () => openResults(context, store, e),
+                    child: const Text('Voir les résultats'),
                   )
-                else if (revealed)
-                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text('$good', style: poster(64, color: bell)),
-                    const SizedBox(width: 10),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text('bon${good > 1 ? 's' : ''} sur $judged',
-                          style: const TextStyle(fontSize: 18)),
-                    ),
-                  ])
                 else
                   const Text('Touche le vainqueur de chaque combat. Pour le plaisir, sans argent.',
                       style: TextStyle(fontSize: 16, height: 1.4)),
                 const SizedBox(height: 16),
-                for (final f in e.fights.reversed) _row(s, e, f),
+                for (final f in e.fights.reversed) _row(store, e, f),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: n == 0 ? null : () => sharePicks(s, e),
+                  onPressed: store.pickCount(e) == 0 ? null : () => sharePicks(store, e),
                   icon: const Icon(Icons.ios_share),
                   label: const Text('Envoyer à mes amis'),
                 ),
@@ -104,7 +83,7 @@ class _PicksPageState extends State<PicksPage> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(locked && f.winner == null ? '${f.category}, pronostic fermé' : f.category,
+        Text(locked ? '${f.category}, pronostic fermé' : f.category,
             style: const TextStyle(color: dim, fontSize: 14)),
         const SizedBox(height: 6),
         Row(children: [
@@ -118,7 +97,6 @@ class _PicksPageState extends State<PicksPage> {
 
   Widget _side(Store s, Fight f, Fighter x, Color color, String? pick, bool locked) {
     final on = pick == x.name;
-    final won = revealed && f.winner != null && f.winner == x.name;
     return Semantics(
       button: true,
       selected: on,
@@ -133,10 +111,6 @@ class _PicksPageState extends State<PicksPage> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                if (won) ...[
-                  const Icon(Icons.emoji_events, size: 20, color: bell),
-                  const SizedBox(width: 6),
-                ],
                 Flexible(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,

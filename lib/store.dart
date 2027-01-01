@@ -84,12 +84,12 @@ class Store extends ChangeNotifier {
     return (judged.where((f) => f.winner == pickOf(f)).length, judged.length);
   }
 
-  /// Soirées finies où un pronostic a été fait, la plus récente d'abord.
-  List<Event> get played => events
-      .where((e) => !e.end.isAfter(now()) && pickCount(e) > 0)
-      .toList()
-      .reversed
-      .toList();
+  /// Soirées finies depuis moins d'un mois, la plus récente d'abord.
+  List<Event> get past =>
+      events.where((e) => !e.end.isAfter(now()) && e.fights.isNotEmpty).toList().reversed.toList();
+
+  /// La même soirée dans le calendrier le plus récent.
+  Event latest(Event e) => events.where((x) => x.id == e.id).firstOrNull ?? e;
 
   // --- Direct : calculé par le téléphone pendant la soirée.
   Map<String, dynamic> _live = {};

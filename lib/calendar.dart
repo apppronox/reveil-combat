@@ -35,14 +35,25 @@ class Fight {
         title = j['title'] as bool,
         done = j['done'] as bool? ?? false,
         winner = j['winner'] as String?,
+        method = j['method'] as String?,
+        endRound = j['endRound'] as int?,
+        time = j['time'] as String?,
         red = Fighter.fromJson(j['red'] as Map<String, dynamic>),
         blue = Fighter.fromJson(j['blue'] as Map<String, dynamic>);
   final String id, section, category;
   final int rounds;
   final bool title, done;
 
-  /// Nom du vainqueur, montré seulement dans les pronostics et sur demande.
-  final String? winner;
+  /// Résultat, montré seulement sur demande. [winner] est vide pour un match nul.
+  final String? winner, method, time;
+  final int? endRound;
+
+  /// « KO, round 1, 0:58 » ou « Décision unanime ».
+  String get ending => method == null
+      ? ''
+      : method!.startsWith('Décision') || endRound == null
+          ? method!
+          : '$method, round $endRound${time == null ? '' : ', $time'}';
   final Fighter red, blue;
 
   String get names => '${red.lastName} contre ${blue.lastName}';

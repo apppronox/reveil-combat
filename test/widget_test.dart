@@ -170,23 +170,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.pickOf(e.fights[0]), isNull);
     expect(store.pickOf(e.fights[2]), 'Un Foxtrot');
-    expect(find.text('Voir mon score et les vainqueurs'), findsNothing);
+    expect(find.text('Voir les résultats'), findsNothing);
 
     final after = calendar();
     after['generated'] = '2099-01-02T00:00:00Z';
-    (after['events'][0]['fights'] as List)[2]
-      ..['done'] = true
-      ..['winner'] = 'Un Foxtrot';
+    final fights = after['events'][0]['fights'] as List;
+    fights[2].addAll(<String, Object?>{
+      'done': true, 'winner': 'Un Foxtrot', 'method': 'KO', 'endRound': 1, 'time': '0:58',
+    });
+    fights[1].addAll(<String, Object?>{
+      'done': true, 'winner': null, 'method': 'Match nul', 'endRound': 3, 'time': '5:00',
+    });
     store.events = parseEvents(after);
     expect(store.score(store.events.first), (1, 1));
     now = () => DateTime(2027, 1, 18);
-    expect(store.played.single.id, 'e1');
-    await store.setPick(e.fights[1], 'Un Delta'); // rafraîchit l'écran
+    expect(store.past.single.id, 'e1');
+    await store.readLive(); // rafraîchit l'écran
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Voir les résultats'));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.emoji_events), findsNothing);
-    await tester.tap(find.text('Voir mon score et les vainqueurs'));
+    expect(find.text('KO, round 1, 0:58'), findsNothing);
+    await tester.tap(find.text('Foxtrot'));
     await tester.pumpAndSettle();
-    expect(find.text('bon sur 1'), findsOneWidget);
+    expect(find.text('KO, round 1, 0:58'), findsOneWidget);
+    expect(find.text('Ton prono : Foxtrot, gagné'), findsOneWidget);
+    expect(find.text('Match nul, round 3, 5:00'), findsNothing);
+    await tester.tap(find.text('Tout afficher, avec mon score'));
+    await tester.pumpAndSettle();
+    expect(find.text('Match nul, round 3, 5:00'), findsOneWidget);
+    expect(find.text('bon prono sur 1'), findsOneWidget);
     expect(find.byIcon(Icons.emoji_events), findsOneWidget);
   });
 }

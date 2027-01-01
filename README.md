@@ -4,7 +4,8 @@ App Android (Flutter) qui prévient avant les combats UFC choisis. Aucun service
 
 - `lib/calendar.dart` : soirées, combats, estimation des horaires
 - `lib/store.dart` : données, choix d'alertes, réglages
-- `lib/picks.dart` : pronostics et score, gardés sur le téléphone
+- `lib/picks.dart` : pronostics, gardés sur le téléphone
+- `lib/results.dart` : résultats du dernier mois et score, cachés jusqu'au toucher
 - `lib/look.dart` : couleurs, portraits, drapeaux
 - `lib/main.dart`, `lib/pages.dart` : écrans
 - `android/.../*.kt` : réveil natif
