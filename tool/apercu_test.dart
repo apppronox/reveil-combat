@@ -1,3 +1,4 @@
+// ignore_for_file: invalid_use_of_visible_for_testing_member
 // Fabrique des captures d'écran de l'app : flutter test tool/apercu_test.dart --update-goldens
 import 'dart:convert';
 import 'dart:io';
