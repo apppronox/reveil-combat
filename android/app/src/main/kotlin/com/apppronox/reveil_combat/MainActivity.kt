@@ -20,13 +20,14 @@ class MainActivity : FlutterActivity() {
                 try {
                     when (call.method) {
                         "schedule" -> {
-                            Alerts.schedule(
-                                this,
-                                call.argument<String>("title") ?: "",
-                                call.argument<String>("body") ?: "",
-                                call.argument<String>("mode") ?: Alerts.MODE_ALARM,
-                                call.argument<Int>("delaySeconds") ?: 10
+                            val keys = listOf(
+                                Alerts.EXTRA_TITLE, Alerts.EXTRA_BODY, Alerts.EXTRA_MODE,
+                                Alerts.EXTRA_RED, Alerts.EXTRA_BLUE,
+                                Alerts.EXTRA_RED_PHOTO, Alerts.EXTRA_BLUE_PHOTO
                             )
+                            val extras = mutableMapOf<String, String>()
+                            for (key in keys) call.argument<String>(key)?.let { extras[key] = it }
+                            Alerts.schedule(this, extras, call.argument<Int>("delaySeconds") ?: 10)
                             result.success(null)
                         }
                         "cancel" -> { Alerts.cancel(this); result.success(null) }
@@ -34,6 +35,11 @@ class MainActivity : FlutterActivity() {
                         "allowNotifications" -> { allowNotifications(); result.success(null) }
                         "allowFullScreen" -> { allowFullScreen(); result.success(null) }
                         "openSound" -> { startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)); result.success(null) }
+                        "openUrl" -> {
+                            val uri = Uri.parse(call.argument<String>("url") ?: "")
+                            if (uri.scheme == "https") startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            result.success(null)
+                        }
                         else -> result.notImplemented()
                     }
                 } catch (e: Exception) {

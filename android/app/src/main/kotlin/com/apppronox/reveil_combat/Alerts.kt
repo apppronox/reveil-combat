@@ -15,6 +15,10 @@ object Alerts {
     const val EXTRA_TITLE = "title"
     const val EXTRA_BODY = "body"
     const val EXTRA_MODE = "mode"
+    const val EXTRA_RED = "red"
+    const val EXTRA_BLUE = "blue"
+    const val EXTRA_RED_PHOTO = "redPhoto"
+    const val EXTRA_BLUE_PHOTO = "bluePhoto"
     const val MODE_ALARM = "alarm"
     const val CHANNEL_ALARM = "alarm"
     const val CHANNEL_INFO = "info"
@@ -35,25 +39,21 @@ object Alerts {
     fun openApp(c: Context): PendingIntent =
         PendingIntent.getActivity(c, 1, Intent(c, MainActivity::class.java), IMMUTABLE)
 
-    private fun pending(c: Context, title: String, body: String, mode: String): PendingIntent =
-        PendingIntent.getBroadcast(
-            c, 2,
-            Intent(c, AlarmReceiver::class.java)
-                .putExtra(EXTRA_TITLE, title)
-                .putExtra(EXTRA_BODY, body)
-                .putExtra(EXTRA_MODE, mode),
-            IMMUTABLE
-        )
+    private fun pending(c: Context, extras: Map<String, String>): PendingIntent {
+        val intent = Intent(c, AlarmReceiver::class.java)
+        extras.forEach { (key, value) -> intent.putExtra(key, value) }
+        return PendingIntent.getBroadcast(c, 2, intent, IMMUTABLE)
+    }
 
-    fun schedule(c: Context, title: String, body: String, mode: String, delaySeconds: Int) {
+    fun schedule(c: Context, extras: Map<String, String>, delaySeconds: Int) {
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val at = System.currentTimeMillis() + delaySeconds * 1000L
-        am.setAlarmClock(AlarmManager.AlarmClockInfo(at, openApp(c)), pending(c, title, body, mode))
+        am.setAlarmClock(AlarmManager.AlarmClockInfo(at, openApp(c)), pending(c, extras))
     }
 
     fun cancel(c: Context) {
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        am.cancel(pending(c, "", "", ""))
+        am.cancel(pending(c, emptyMap()))
     }
 
     fun builder(c: Context, channel: String): Notification.Builder {

@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write # seulement pour ranger les captures dans la branche "apercu"
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,14 +19,30 @@ jobs:
         with:
           channel: stable
           cache: true
+      - run: sudo apt-get update -q && sudo apt-get install -yq imagemagick fonts-noto-color-emoji
+      - uses: actions/cache@v4
+        with:
+          path: .cache-card
+          key: card-${{ github.run_id }}
+          restore-keys: card-
+      - name: Récupérer la prochaine carte (si une clé est enregistrée)
+        env:
+          UFCALENDAR_API_KEY: ${{ secrets.UFCALENDAR_API_KEY }}
+        run: node tool/fetch_card.mjs
       - name: Compléter le projet Android (ne remplace aucun fichier existant)
         run: |
-          flutter --version
           flutter create --platforms=android --org com.apppronox --project-name reveil_combat .
           mkdir -p ~/.android && cp ci/debug.keystore ~/.android/debug.keystore
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+      - run: flutter test tool/apercu_test.dart --update-goldens
+      - name: Ranger les captures
+        run: |
+          cd tool/apercu
+          git init -q -b apercu
+          git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Captures ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apercu
       - run: flutter build apk --release --build-number=${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:

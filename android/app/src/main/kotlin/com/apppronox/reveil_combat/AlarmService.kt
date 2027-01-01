@@ -38,7 +38,7 @@ class AlarmService : Service() {
         }
         val title = intent.getStringExtra(Alerts.EXTRA_TITLE) ?: "Ton combat arrive"
         val body = intent.getStringExtra(Alerts.EXTRA_BODY) ?: ""
-        val notification = buildNotification(title, body)
+        val notification = buildNotification(title, body, intent)
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(10, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
         } else {
@@ -50,14 +50,13 @@ class AlarmService : Service() {
         return START_REDELIVER_INTENT
     }
 
-    private fun buildNotification(title: String, body: String): Notification {
+    private fun buildNotification(title: String, body: String, source: Intent): Notification {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val screen = PendingIntent.getActivity(
             this, 3,
             Intent(this, AlarmActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(Alerts.EXTRA_TITLE, title)
-                .putExtra(Alerts.EXTRA_BODY, body),
+                .putExtras(source),
             flags
         )
         val stop = PendingIntent.getService(

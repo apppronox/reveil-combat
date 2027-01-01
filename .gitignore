@@ -11,3 +11,9 @@ key.properties
 upload*.keystore
 google-services.json
 .env
+# Cartes et photos récupérées à la fabrication
+assets/card/live.json
+assets/card/photos/*
+!assets/card/photos/.gitkeep
+.cache-card/
+tool/apercu/

@@ -1,0 +1,133 @@
+{
+ "demo": true,
+ "title": "Soirée de démo",
+ "start": null,
+ "fights": [
+  {
+   "id": "d1",
+   "section": "early_prelims",
+   "category": "Poids coqs",
+   "rounds": 3,
+   "title": false,
+   "red": {
+    "name": "Marek Dolan",
+    "nickname": null,
+    "country": "Tchéquie",
+    "code": "CZ",
+    "record": "9-2-0"
+   },
+   "blue": {
+    "name": "Tiago Serra",
+    "nickname": "Foguete",
+    "country": "Portugal",
+    "code": "PT",
+    "record": "11-4-0"
+   }
+  },
+  {
+   "id": "d2",
+   "section": "prelims",
+   "category": "Poids plumes",
+   "rounds": 3,
+   "title": false,
+   "red": {
+    "name": "Ivo Brandt",
+    "nickname": null,
+    "country": "Allemagne",
+    "code": "DE",
+    "record": "14-5-0"
+   },
+   "blue": {
+    "name": "Sami Keller",
+    "nickname": "Le Chat",
+    "country": "Suisse",
+    "code": "CH",
+    "record": "12-3-1"
+   }
+  },
+  {
+   "id": "d3",
+   "section": "prelims",
+   "category": "Poids pailles femmes",
+   "rounds": 3,
+   "title": false,
+   "red": {
+    "name": "Lena Varga",
+    "nickname": null,
+    "country": "Hongrie",
+    "code": "HU",
+    "record": "8-1-0"
+   },
+   "blue": {
+    "name": "Ana Duarte",
+    "nickname": "Tempestade",
+    "country": "Brésil",
+    "code": "BR",
+    "record": "13-6-0"
+   }
+  },
+  {
+   "id": "d4",
+   "section": "main",
+   "category": "Poids légers",
+   "rounds": 3,
+   "title": false,
+   "red": {
+    "name": "Noah Rell",
+    "nickname": "Nightshift",
+    "country": "États-Unis",
+    "code": "US",
+    "record": "17-4-0"
+   },
+   "blue": {
+    "name": "Davit Oren",
+    "nickname": null,
+    "country": "Géorgie",
+    "code": "GE",
+    "record": "15-2-0"
+   }
+  },
+  {
+   "id": "d5",
+   "section": "main",
+   "category": "Poids moyens",
+   "rounds": 3,
+   "title": false,
+   "red": {
+    "name": "Karl Jensen",
+    "nickname": null,
+    "country": "Danemark",
+    "code": "DK",
+    "record": "20-7-0"
+   },
+   "blue": {
+    "name": "Milo Santoro",
+    "nickname": "Il Muro",
+    "country": "Italie",
+    "code": "IT",
+    "record": "16-5-0"
+   }
+  },
+  {
+   "id": "d6",
+   "section": "main",
+   "category": "Poids mi-lourds",
+   "rounds": 5,
+   "title": true,
+   "red": {
+    "name": "Adrian Kovac",
+    "nickname": "Le Marteau",
+    "country": "Croatie",
+    "code": "HR",
+    "record": "22-3-0"
+   },
+   "blue": {
+    "name": "Joao Teles",
+    "nickname": "Sombra",
+    "country": "Brésil",
+    "code": "BR",
+    "record": "19-1-0"
+   }
+  }
+ ]
+}
