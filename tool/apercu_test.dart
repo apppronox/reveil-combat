@@ -79,14 +79,15 @@ void main() {
     await tester.pumpAndSettle();
     // Soirée en cours, simulée : 9 combats finis.
     final order = e.fights.where((f) => f.section != 'announced').toList();
+    final m = order.length;
     final t = e.start!.add(const Duration(hours: 3, minutes: 50));
     now = () => t;
     live = jsonEncode({
       e.id: {
-        'done': n - 5,
+        'done': m - 5,
         'expect': {
-          for (var i = n - 5; i < n; i++)
-            order[i].id: t.add(Duration(minutes: 27 * (i - n + 5) - 4)).millisecondsSinceEpoch,
+          for (var i = m - 5; i < m; i++)
+            order[i].id: t.add(Duration(minutes: 27 * (i - m + 5) - 4)).millisecondsSinceEpoch,
         }
       }
     });
