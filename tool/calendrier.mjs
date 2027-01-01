@@ -132,11 +132,14 @@ for (const e of events) {
   const all = [...announced, ...found];
   const last = found.length - 1;
   e.fights = all.map((f, i) => {
-    const red = person(f.a), blue = person(f.b);
+    let red = person(f.a), blue = person(f.b);
+    const winner = f.won ? red.name : null;
+    // Wikipédia place le vainqueur en premier : on remet un ordre neutre pour ne rien dévoiler.
+    if (f.done && slug(red.name) > slug(blue.name)) [red, blue] = [blue, red];
     const title = /^for (the|a|an) .*championship/i.test(f.notes);
     return {
       id: `${e.date}-${[slug(red.name), slug(blue.name)].sort().join('-')}`,
-      section: f.section, category: category(f.w), title, done: f.done, winner: f.won ? red.name : null,
+      section: f.section, category: category(f.w), title, done: f.done, winner,
       rounds: title || (found.length && i === announced.length + last) ? 5 : 3, red, blue,
     };
   }).filter((f) => f.red.name && f.blue.name && ![f.red.name, f.blue.name].some((n) => /^(tba|tbd|tbc|opponent.*)$/i.test(n)));

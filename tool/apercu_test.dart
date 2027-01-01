@@ -109,6 +109,8 @@ void main() {
     for (final (i, f) in e.fights.indexed) {
       if (i != 4) await store.setPick(f, i % 3 == 0 ? f.blue.name : f.red.name);
     }
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.textContaining('Mes pronostics :'));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Mes pronostics :'));
