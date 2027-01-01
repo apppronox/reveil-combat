@@ -2,7 +2,7 @@
 
 Couleurs : l = lumière, m = milieu, d = sombre, h = reflet ; l'app choisit le rouge ou le bleu.
 Les chemins sont en coordonnées absolues, séparés par des espaces : M L Q C Z.
-Repère : 400 de large, centre en x = 200, tête vers y = 50, taille vers y = 520.
+Repère : 400 de large, centre en x = 200, tête vers y = 50, le bas du torse dépasse du cadre.
 """
 import json, re
 
@@ -31,11 +31,11 @@ def P(d, c): return [norm(d), c]
 def body(b):
     X = lambda x: round(200 + (x - 200) * b, 1)
     torso = [
-        P(f'M{X(150)} 236 C{X(110)} 250 {X(62)} 262 {X(46)} 318 L{X(66)} 420 L{X(84)} 520 H{X(316)} L{X(334)} 420 L{X(354)} 318 C{X(338)} 262 {X(290)} 250 {X(250)} 236 Z', 'm'),
-        P(f'M{X(150)} 236 C{X(110)} 250 {X(62)} 262 {X(46)} 318 L{X(66)} 420 L{X(84)} 520 H200 V250 Z', 'l'),
+        P(f'M{X(150)} 236 C{X(110)} 250 {X(62)} 262 {X(46)} 318 L{X(66)} 420 L{X(84)} 680 H{X(316)} L{X(334)} 420 L{X(354)} 318 C{X(338)} 262 {X(290)} 250 {X(250)} 236 Z', 'm'),
+        P(f'M{X(150)} 236 C{X(110)} 250 {X(62)} 262 {X(46)} 318 L{X(66)} 420 L{X(84)} 680 H200 V250 Z', 'l'),
         P(f'M200 352 C{X(170)} 372 {X(120)} 368 {X(98)} 340 L{X(96)} 358 C{X(122)} 390 {X(172)} 392 200 372 Z', 'm'),
         P(f'M200 352 C{X(230)} 372 {X(280)} 368 {X(302)} 340 L{X(304)} 358 C{X(278)} 390 {X(228)} 392 200 372 Z', 'd'),
-        P('M196 372 H204 V520 H196 Z', 'd'),
+        P('M196 372 H204 V680 H196 Z', 'd'),
     ] + [P(f'M{X(150)} {y} Q200 {y+14} 200 {y+8} V{y+14} Q{X(170)} {y+18} {X(150)} {y} Z', 'm') for y in (425, 470)]
     top = [
         P(f'M{X(136)} 250 L{X(156)} 244 Q{X(160)} 300 200 304 V400 H{X(72)} L{X(66)} 372 Q{X(128)} 330 {X(136)} 250 Z', 'd'),
