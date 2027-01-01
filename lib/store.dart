@@ -54,6 +54,43 @@ class Store extends ChangeNotifier {
     return null;
   }
 
+  // --- Pronostics : gardés sur le téléphone, jamais envoyés.
+  String? pickOf(Fight f) {
+    final name = _prefs.getString('pick_${f.id}');
+    return name == f.red.name || name == f.blue.name ? name : null;
+  }
+
+  Future<void> setPick(Fight f, String? name) async {
+    name == null
+        ? await _prefs.remove('pick_${f.id}')
+        : await _prefs.setString('pick_${f.id}', name);
+    notifyListeners();
+  }
+
+  int pickCount(Event e) => e.fights.where((f) => pickOf(f) != null).length;
+
+  /// Fermé dès que le combat commence, ou au plus tard à son heure estimée.
+  bool picksLocked(Event e, Fight f) {
+    final begin = estimate(e, f);
+    return isDone(e, f) ||
+        currentFight(e)?.id == f.id ||
+        (begin != null && !begin.isAfter(now())) ||
+        !e.end.isAfter(now());
+  }
+
+  /// (bons pronostics, pronostics dont le résultat est connu)
+  (int, int) score(Event e) {
+    final judged = e.fights.where((f) => f.winner != null && pickOf(f) != null);
+    return (judged.where((f) => f.winner == pickOf(f)).length, judged.length);
+  }
+
+  /// Soirées finies où un pronostic a été fait, la plus récente d'abord.
+  List<Event> get played => events
+      .where((e) => !e.end.isAfter(now()) && pickCount(e) > 0)
+      .toList()
+      .reversed
+      .toList();
+
   // --- Direct : calculé par le téléphone pendant la soirée.
   Map<String, dynamic> _live = {};
   Map<String, dynamic>? _liveOf(Event e) => _live[e.id] as Map<String, dynamic>?;

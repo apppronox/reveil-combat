@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'art.dart';
 import 'calendar.dart';
 import 'look.dart';
+import 'picks.dart';
 import 'poster.dart';
 import 'store.dart';
 
@@ -47,6 +48,9 @@ class EventBody extends StatelessWidget {
       if (main != null) ...[
         MainEvent(main, store.modeOf(main), () => openFight(context, store, event, main),
             key: ValueKey(main.id)),
+      ],
+      if (event.fights.isNotEmpty) ...[
+        PicksButton(store, event),
         const SizedBox(height: 20),
       ],
       if (event.fights.isEmpty)

@@ -77,7 +77,7 @@ function category(w) {
 // --- 1. Liste des soirées
 const today = new Date();
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-const from = day(-2), to = day(153);
+const from = day(-30) /* pour les scores des pronostics */, to = day(153);
 const list = (await api('en.wikipedia.org', { action: 'parse', page: 'List of UFC events', prop: 'wikitext' })).parse.wikitext;
 const rows = list.slice(list.search(/==\s*Scheduled events/i)).split(/\n\|-/).slice(0, 60);
 const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -120,7 +120,7 @@ for (const e of events) {
       continue;
     }
     const [, w, a, verb, b, , , , notes] = m.parts.map((x) => x ?? '');
-    found.push({ section, w, a, b, done: !/^\s*vs\.?\s*$/i.test(clean(verb)), notes: clean(notes) });
+    found.push({ section, w, a, b, won: /^\s*def\b/i.test(clean(verb)), done: !/^\s*vs\.?\s*$/i.test(clean(verb)), notes: clean(notes) });
   }
   found.reverse(); // ordre de passage
   const ann = t.match(/==+\s*Announced bouts\s*==+([\s\S]*?)(?=\n==|$)/i);
@@ -136,7 +136,7 @@ for (const e of events) {
     const title = /^for (the|a|an) .*championship/i.test(f.notes);
     return {
       id: `${e.date}-${[slug(red.name), slug(blue.name)].sort().join('-')}`,
-      section: f.section, category: category(f.w), title, done: f.done,
+      section: f.section, category: category(f.w), title, done: f.done, winner: f.won ? red.name : null,
       rounds: title || (found.length && i === announced.length + last) ? 5 : 3, red, blue,
     };
   }).filter((f) => f.red.name && f.blue.name && ![f.red.name, f.blue.name].some((n) => /^(tba|tbd|tbc|opponent.*)$/i.test(n)));

@@ -34,11 +34,15 @@ class Fight {
         rounds = j['rounds'] as int,
         title = j['title'] as bool,
         done = j['done'] as bool? ?? false,
+        winner = j['winner'] as String?,
         red = Fighter.fromJson(j['red'] as Map<String, dynamic>),
         blue = Fighter.fromJson(j['blue'] as Map<String, dynamic>);
   final String id, section, category;
   final int rounds;
   final bool title, done;
+
+  /// Nom du vainqueur, montré seulement dans les pronostics et sur demande.
+  final String? winner;
   final Fighter red, blue;
 
   String get names => '${red.lastName} contre ${blue.lastName}';

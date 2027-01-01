@@ -7,6 +7,7 @@ import 'calendar.dart';
 import 'look.dart';
 import 'night.dart';
 import 'pages.dart';
+import 'picks.dart';
 import 'store.dart';
 
 Future<void> main() async {
@@ -189,6 +190,7 @@ class TodayTab extends StatelessWidget {
       ),
       if (main != null)
         MainEvent(main, store.modeOf(main), () => openFight(context, store, e, main)),
+      if (e.fights.isNotEmpty) PicksButton(store, e),
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
         child: TextButton(
@@ -270,6 +272,23 @@ class UpcomingTab extends StatelessWidget {
               ),
             _EventRow(store, list[i]),
           ],
+          if (store.played.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 28, 20, 4),
+              child: Text('Pronostics passés', style: poster(28)),
+            ),
+          for (final e in store.played)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              title: Text(e.title),
+              subtitle: Text(
+                  store.score(e).$2 > 0
+                      ? 'Ton score est prêt'
+                      : 'Résultats en attente',
+                  style: TextStyle(color: store.score(e).$2 > 0 ? bell : dim)),
+              trailing: const Icon(Icons.chevron_right, color: dim),
+              onTap: () => openPicks(context, store, e),
+            ),
         ],
       ),
     );
@@ -521,7 +540,7 @@ class SettingsTab extends StatelessWidget {
         ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 20),
           title: const Text('Tout effacer'),
-          subtitle: const Text('Alertes, favoris et réglages', style: TextStyle(color: dim)),
+          subtitle: const Text('Alertes, favoris, pronostics et réglages', style: TextStyle(color: dim)),
           trailing: const Icon(Icons.delete_outline, color: dim),
           onTap: () async {
             final yes = await showDialog<bool>(

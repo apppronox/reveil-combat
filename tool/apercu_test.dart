@@ -101,6 +101,20 @@ void main() {
     await shot('8-mode-nuit');
     final png = (await tester.runAsync(() => posterPng(e, e.fights.last)))!;
     File('tool/apercu/9-affiche.png').writeAsBytesSync(png);
+    now = () => DateTime(day.year, day.month, day.day, 9);
+    live = null;
+    await store.readLive();
+    await tester.tap(find.text('Quitter le mode nuit'));
+    await tester.pumpAndSettle();
+    for (final (i, f) in e.fights.indexed) {
+      if (i != 4) await store.setPick(f, i % 3 == 0 ? f.blue.name : f.red.name);
+    }
+    await tester.ensureVisible(find.textContaining('Mes pronostics :'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Mes pronostics :'));
+    await shot('10-pronostics');
+    final grid = (await tester.runAsync(() => picksPng(store, e)))!;
+    File('tool/apercu/11-grille.png').writeAsBytesSync(grid);
     now = DateTime.now;
   });
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reveil_combat/art.dart';
@@ -157,5 +158,35 @@ void main() {
     expect(find.text('23:50'), findsOneWidget);
     await tester.tap(find.text('Quitter le mode nuit'));
     await tester.pumpAndSettle();
+
+    // Pronostics : fermés une fois le combat commencé, vainqueurs sur demande.
+    expect(store.picksLocked(e, e.fights[0]), isTrue);
+    expect(store.picksLocked(e, e.fights[2]), isFalse);
+    await tester.ensureVisible(find.text('Faire mes pronostics'));
+    await tester.tap(find.text('Faire mes pronostics'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alpha'));
+    await tester.tap(find.text('Foxtrot'));
+    await tester.pumpAndSettle();
+    expect(store.pickOf(e.fights[0]), isNull);
+    expect(store.pickOf(e.fights[2]), 'Un Foxtrot');
+    expect(find.text('Voir mon score et les vainqueurs'), findsNothing);
+
+    final after = calendar();
+    after['generated'] = '2099-01-02T00:00:00Z';
+    (after['events'][0]['fights'] as List)[2]
+      ..['done'] = true
+      ..['winner'] = 'Un Foxtrot';
+    store.events = parseEvents(after);
+    expect(store.score(store.events.first), (1, 1));
+    now = () => DateTime(2027, 1, 18);
+    expect(store.played.single.id, 'e1');
+    await store.setPick(e.fights[1], 'Un Delta'); // rafraîchit l'écran
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.emoji_events), findsNothing);
+    await tester.tap(find.text('Voir mon score et les vainqueurs'));
+    await tester.pumpAndSettle();
+    expect(find.text('bon sur 1'), findsOneWidget);
+    expect(find.byIcon(Icons.emoji_events), findsOneWidget);
   });
 }
