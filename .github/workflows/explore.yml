@@ -1,0 +1,12 @@
+name: Exploration
+on: {push: {branches: [essai-wikipedia]}}
+permissions: {contents: read}
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tool/rejeu/posts.mjs
+      - run: kotlinc -nowarn android/app/src/main/kotlin/com/apppronox/reveil_combat/LiveCore.kt tool/rejeu/Rejeu.kt -include-runtime -d /tmp/r.jar
+      - run: java -jar /tmp/r.jar /tmp/rejeu
