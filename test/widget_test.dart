@@ -92,10 +92,12 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     SharedPreferences.setMockInitialValues({'calendar': jsonEncode(calendar())});
     var alerts = <dynamic>[];
+    String? live;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'sync') {
         alerts = jsonDecode((call.arguments as Map)['alerts'] as String) as List;
       }
+      if (call.method == 'live') return live;
       return call.method == 'status' ? <String, Object?>{'notifications': true} : null;
     });
     final store = (await tester.runAsync(Store.open))!;
@@ -121,5 +123,39 @@ void main() {
     await tester.tap(find.text('Paramètres'));
     await tester.pumpAndSettle();
     expect(find.text('Sonnerie du réveil'), findsOneWidget);
+
+    // Favori : réveil automatique ; « Rien » reste prioritaire.
+    final e = store.events.first;
+    await store.toggleFavorite('Un Alpha');
+    expect(store.modeOf(e.fights[0]), AlertMode.alarm);
+    expect(alerts.map((a) => a['title']), ['Alpha contre Bravo', 'Echo contre Foxtrot']);
+    expect(alerts.first['after'], 'Prochaine alerte : Echo contre Foxtrot.');
+    await store.setMode(e.fights[2], AlertMode.none);
+    expect(jsonDecode(alerts.single['next'] as String)['title'], 'Charlie contre Delta');
+    await store.setMode(e.fights[0], AlertMode.none);
+    expect(alerts, isEmpty);
+
+    // Direct : l'heure recalée remplace l'estimation, sans dire qui a gagné.
+    now = () => DateTime(2027, 1, 16, 23, 50);
+    final expected = DateTime(2027, 1, 17, 2, 40);
+    live = jsonEncode({
+      e.id: {
+        'done': 1,
+        'expect': {e.fights[2].id: expected.millisecondsSinceEpoch},
+      }
+    });
+    await store.readLive();
+    expect(store.isDone(e, e.fights[0]), isTrue);
+    expect(store.currentFight(e), e.fights[1]);
+    expect(store.estimate(e, e.fights[2]), expected);
+    expect(store.alertTime(e, e.fights[2]), DateTime(2027, 1, 17, 2, 30));
+    await tester.tap(find.text('Aujourd’hui'));
+    await tester.pumpAndSettle();
+    expect(find.text('Combat 2 : Charlie contre Delta'), findsOneWidget);
+    await tester.tap(find.text('Mode nuit'));
+    await tester.pumpAndSettle();
+    expect(find.text('23:50'), findsOneWidget);
+    await tester.tap(find.text('Quitter le mode nuit'));
+    await tester.pumpAndSettle();
   });
 }

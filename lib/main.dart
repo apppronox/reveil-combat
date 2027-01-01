@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'art.dart';
 import 'calendar.dart';
 import 'look.dart';
+import 'night.dart';
 import 'pages.dart';
 import 'store.dart';
 
@@ -14,6 +15,17 @@ Future<void> main() async {
     await Art.load();
   } catch (_) {/* sans dessins, l'app garde les couleurs des coins */}
   runApp(ReveilApp(store: await Store.open()));
+}
+
+/// Lancée deux fois par jour par Android, sans écran : calendrier et favoris à jour.
+@pragma('vm:entry-point')
+Future<void> background() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await (await Store.open()).refresh();
+  } finally {
+    await channel.invokeMethod<void>('done');
+  }
 }
 
 class ReveilApp extends StatelessWidget {
@@ -50,11 +62,18 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _minute = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() {}); // fait avancer le compte à rebours
+    _minute = Timer.periodic(const Duration(minutes: 1), (t) {
+      if (!mounted) return;
+      setState(() {}); // fait avancer le compte à rebours
+      if (t.tick.isEven) store.poll();
     });
-    store.readStatus();
-    store.refresh();
+    _update();
+  }
+
+  Future<void> _update() async {
+    await store.readStatus();
+    await store.refresh();
+    await store.poll();
   }
 
   @override
@@ -67,8 +86,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      store.readStatus();
-      store.refresh();
+      _update();
     }
   }
 
@@ -131,7 +149,11 @@ class TodayTab extends StatelessWidget {
                   style: TextStyle(fontSize: 17, height: 1.4)),
             )
           else if (today.isNotEmpty)
-            for (final e in today) ...[EventHeader(e), EventBody(store, e)]
+            for (final e in today) ...[
+              EventHeader(e),
+              _Tonight(store, e),
+              EventBody(store, e),
+            ]
           else
             ..._next(context, list.first, t),
         ],
@@ -177,6 +199,47 @@ class TodayTab extends StatelessWidget {
         ),
       ),
     ];
+  }
+}
+
+/// Où en est la soirée, sans jamais dire qui a gagné.
+class _Tonight extends StatelessWidget {
+  const _Tonight(this.store, this.event);
+  final Store store;
+  final Event event;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = store.doneCount(event);
+    final current = store.currentFight(event);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      child: Row(children: [
+        Expanded(
+          child: Text(
+            current != null
+                ? 'Combat ${n! + 1} : ${current.names}'
+                : n != null
+                    ? 'La soirée est terminée.'
+                    : store.isRunning(event)
+                        ? 'La soirée a commencé.'
+                        : 'Les heures se recaleront en direct pendant la soirée.',
+            style: const TextStyle(fontSize: 16, height: 1.3),
+          ),
+        ),
+        const SizedBox(width: 12),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+              foregroundColor: bone,
+              side: const BorderSide(color: dim),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+          onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => NightPage(store, event))),
+          icon: const Icon(Icons.nightlight_round, size: 18),
+          label: const Text('Mode nuit'),
+        ),
+      ]),
+    );
   }
 }
 
@@ -386,6 +449,32 @@ class SettingsTab extends StatelessWidget {
           value: store.vibrate,
           onChanged: (v) => store.setFlag('vibrate', v),
         ),
+        const _Group('Favoris'),
+        if (store.favorites.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+            child: Text(
+                'Ouvre un combat et touche « Suivre » : le réveil se réglera tout seul à chaque combat de ce combattant.',
+                style: TextStyle(color: dim, height: 1.4)),
+          ),
+        for (final name in store.favorites)
+          Builder(builder: (context) {
+            final next = store.nextFight(name);
+            return ListTile(
+              contentPadding: const EdgeInsets.only(left: 20, right: 8),
+              title: Text(name),
+              subtitle: Text(
+                  next == null
+                      ? 'Aucun combat annoncé'
+                      : '${next.$2.names}, ${frDay(next.$1.startOrDay)}',
+                  style: const TextStyle(color: dim)),
+              trailing: IconButton(
+                  tooltip: 'Ne plus suivre $name',
+                  onPressed: () => store.toggleFavorite(name),
+                  icon: const Icon(Icons.star, color: bell)),
+              onTap: next == null ? null : () => openFight(context, store, next.$1, next.$2),
+            );
+          }),
         const _Group('Essayer'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -419,13 +508,47 @@ class SettingsTab extends StatelessWidget {
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
           child: Text(
-              "Les heures sont à l'heure de ton téléphone. Celle de chaque combat est une estimation : elle dépend de la durée des combats précédents.",
+              "Les heures sont à l'heure de ton téléphone. Celle de chaque combat est une estimation. Pendant la soirée, elle se recale en direct grâce aux messages publics de Bluesky.",
               style: TextStyle(color: dim, height: 1.4)),
+        ),
+        const _Group('Vie privée'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
+          child: Text(
+              "Pas de compte, pas de serveur, pas de base de données. Tes choix restent dans ce téléphone et n'en sortent pas.",
+              style: TextStyle(height: 1.4)),
+        ),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          title: const Text('Tout effacer'),
+          subtitle: const Text('Alertes, favoris et réglages', style: TextStyle(color: dim)),
+          trailing: const Icon(Icons.delete_outline, color: dim),
+          onTap: () async {
+            final yes = await showDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                backgroundColor: mat,
+                title: const Text('Tout effacer ?'),
+                content: const Text('Tes alertes programmées seront annulées.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Garder')),
+                  TextButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Tout effacer')),
+                ],
+              ),
+            );
+            if (yes == true) await store.erase();
+          },
         ),
         const _Group('À propos'),
         for (final (title, detail, url) in const [
           ('Wikipédia', 'Cartes et palmarès, licence CC BY-SA 4.0',
               'https://en.wikipedia.org/wiki/List_of_UFC_events'),
+          ('Bluesky', 'Messages publics lus pendant la soirée, jamais enregistrés',
+              'https://bsky.app'),
           ('Wikidata', 'Pays des combattants, domaine public', 'https://www.wikidata.org'),
         ])
           ListTile(

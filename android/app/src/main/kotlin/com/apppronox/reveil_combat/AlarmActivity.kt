@@ -15,10 +15,12 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONObject
 
 private val NIGHT = Color.parseColor("#1D1630")
 private val BONE = Color.parseColor("#F5F0E8")
 private val BELL = Color.parseColor("#FFCB45")
+private val MAT = Color.parseColor("#3A2D5C")
 
 /** Écran affiché par-dessus le verrouillage pendant la sonnerie. */
 class AlarmActivity : Activity() {
@@ -71,24 +73,37 @@ class AlarmActivity : Activity() {
             column.addView(label(intent.getStringExtra(Alerts.EXTRA_TITLE), 40f, Gravity.START, poster), row(0))
         }
         column.addView(label(intent.getStringExtra(Alerts.EXTRA_BODY), 18f, Gravity.START, font("FiraSans-Regular")), row(12))
-        column.addView(
-            Button(this).apply {
-                text = "Arrêter le réveil"
-                isAllCaps = false
-                textSize = 21f
-                typeface = font("FiraSans-SemiBold")
-                setTextColor(NIGHT)
-                background = GradientDrawable().apply {
-                    setColor(BELL)
-                    cornerRadius = dp(10).toFloat()
-                }
-                setOnClickListener {
-                    stopService(Intent(this@AlarmActivity, AlarmService::class.java))
-                    finish()
-                }
-            },
-            LinearLayout.LayoutParams(MATCH_PARENT, dp(76)).apply { topMargin = dp(32) }
-        )
+        fun button(label: String, back: Int, ink: Int, height: Int, size: Float, top: Int, action: () -> Unit) =
+            column.addView(
+                Button(this).apply {
+                    text = label
+                    isAllCaps = false
+                    textSize = size
+                    typeface = font("FiraSans-SemiBold")
+                    setTextColor(ink)
+                    background = GradientDrawable().apply {
+                        setColor(back)
+                        cornerRadius = dp(10).toFloat()
+                    }
+                    setOnClickListener {
+                        action()
+                        stopService(Intent(this@AlarmActivity, AlarmService::class.java))
+                        finish()
+                    }
+                },
+                LinearLayout.LayoutParams(MATCH_PARENT, dp(height)).apply { topMargin = dp(top) }
+            )
+        intent.getStringExtra(Alerts.EXTRA_AFTER)?.let {
+            column.addView(label(it, 16f, Gravity.START, font("FiraSans-Regular")), row(6))
+        }
+        button("Arrêter le réveil", BELL, NIGHT, 76, 21f, 28) {}
+        // Rendormir jusqu'au combat suivant, sans rouvrir l'app.
+        val next = try { intent.getStringExtra(Alerts.EXTRA_NEXT)?.let { JSONObject(it) } } catch (e: Exception) { null }
+        if (next != null) {
+            button("Me réveiller aussi pour ${next.optString("red")} – ${next.optString("blue")}", MAT, BONE, 60, 16f, 12) {
+                Alerts.add(applicationContext, next)
+            }
+        }
         val root = FrameLayout(this)
         root.addView(
             CornersView(
@@ -102,13 +117,7 @@ class AlarmActivity : Activity() {
         setContentView(root)
     }
 
-    // Rien ici ne doit pouvoir empêcher l'écran de réveil de s'afficher.
-    private fun font(name: String): Typeface? = try {
-        val file = assets.list("flutter_assets/assets/fonts")?.first { it.startsWith("$name.") }
-        Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/$file")
-    } catch (e: Exception) {
-        null
-    }
+    private fun font(name: String): Typeface? = FighterArt.font(this, name)
 
     override fun onDestroy() {
         if (AlarmService.onStopped === close) AlarmService.onStopped = null

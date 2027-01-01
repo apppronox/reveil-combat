@@ -8,31 +8,22 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import org.json.JSONObject
 
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         Alerts.createChannels(this)
+        RefreshJob.plan(this)
+        val bridge = Bridge(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "reveil/alerts")
             .setMethodCallHandler { call, result ->
                 try {
-                    when (call.method) {
-                        "sync" -> {
-                            Alerts.prefs(this).edit()
-                                .putBoolean("vibrate", call.argument<Boolean>("vibrate") ?: true)
-                                .putBoolean("ramp", call.argument<Boolean>("ramp") ?: true)
-                                .apply()
-                            Alerts.sync(this, call.argument<String>("alerts") ?: "[]")
-                            result.success(null)
-                        }
-                        "test" -> {
-                            Alerts.schedule(this, JSONObject(call.argument<String>("alert") ?: "{}"))
-                            result.success(null)
-                        }
+                    if (!bridge.handle(call, result)) when (call.method) {
+                        "nightMode" -> { nightMode(call.argument<Boolean>("on") == true); result.success(null) }
                         "pickRingtone" -> { pickRingtone(); result.success(null) }
                         "status" -> result.success(status())
                         "allowNotifications" -> { allowNotifications(); result.success(null) }
@@ -49,6 +40,15 @@ class MainActivity : FlutterActivity() {
                     result.error("native", e.message, null)
                 }
             }
+    }
+
+    /** Écran toujours allumé et très sombre, pour la table de nuit. */
+    private fun nightMode(on: Boolean) {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (on) window.addFlags(flag) else window.clearFlags(flag)
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (on) 0.04f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
     }
 
     private fun status(): Map<String, Any?> {

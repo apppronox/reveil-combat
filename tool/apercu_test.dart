@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:reveil_combat/art.dart';
 import 'package:reveil_combat/calendar.dart';
 import 'package:reveil_combat/main.dart';
+import 'package:reveil_combat/poster.dart';
 import 'package:reveil_combat/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -40,9 +41,14 @@ void main() {
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     SharedPreferences.setMockInitialValues({});
+    String? live;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       channel,
-      (call) async => call.method == 'status' ? <String, Object?>{'notifications': true} : null,
+      (call) async => switch (call.method) {
+        'status' => <String, Object?>{'notifications': true},
+        'live' => live,
+        _ => null,
+      },
     );
     final store = (await tester.runAsync(Store.open))!;
     final e = store.upcoming.firstWhere((e) => e.mainFight != null);
@@ -69,6 +75,31 @@ void main() {
     await shot('5-carte');
     await tester.tap(find.text(e.fights[n - 2].red.lastName).first);
     await shot('6-fiche');
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    // Soirée en cours, simulée : 9 combats finis.
+    final order = e.fights.where((f) => f.section != 'announced').toList();
+    final t = e.start!.add(const Duration(hours: 3, minutes: 50));
+    now = () => t;
+    live = jsonEncode({
+      e.id: {
+        'done': n - 5,
+        'expect': {
+          for (var i = n - 5; i < n; i++)
+            order[i].id: t.add(Duration(minutes: 27 * (i - n + 5) - 4)).millisecondsSinceEpoch,
+        }
+      }
+    });
+    await store.toggleFavorite(e.fights[n - 3].blue.name);
+    await store.readLive();
+    await tester.drag(find.byType(ListView), const Offset(0, 260));
+    await shot('7-en-direct');
+    await tester.drag(find.byType(ListView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mode nuit'));
+    await shot('8-mode-nuit');
+    final png = (await tester.runAsync(() => posterPng(e, e.fights.last)))!;
+    File('tool/apercu/9-affiche.png').writeAsBytesSync(png);
     now = DateTime.now;
   });
 }

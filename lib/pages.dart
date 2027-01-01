@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'art.dart';
 import 'calendar.dart';
 import 'look.dart';
+import 'poster.dart';
 import 'store.dart';
 
 String alertLabel(AlertMode m) => switch (m) {
@@ -58,7 +59,8 @@ class EventBody extends StatelessWidget {
         if (i == 0 || others[i].section != others[i - 1].section)
           _SectionTitle(others[i].section, event),
         BoutRow(others[i], store.modeOf(others[i]),
-            () => openFight(context, store, event, others[i])),
+            () => openFight(context, store, event, others[i]),
+            store: store, event: event),
       ],
     ]);
   }
@@ -265,14 +267,19 @@ class _MainEventState extends State<MainEvent> with TickerProviderStateMixin {
 }
 
 class BoutRow extends StatelessWidget {
-  const BoutRow(this.fight, this.mode, this.onTap, {super.key});
+  const BoutRow(this.fight, this.mode, this.onTap,
+      {super.key, required this.store, required this.event});
+  final Store store;
+  final Event event;
   final Fight fight;
   final AlertMode mode;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final on = mode != AlertMode.none;
+    final done = store.isDone(event, fight);
+    final current = store.currentFight(event)?.id == fight.id;
+    final on = !done && (current || mode != AlertMode.none);
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -296,10 +303,21 @@ class BoutRow extends StatelessWidget {
                   Flexible(child: _name(fight.red, false)),
                   Flexible(child: _name(fight.blue, true)),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Icon(fight.done ? Icons.check : alertIcon(mode), size: 18, color: on ? bell : dim),
+                    Icon(done
+                            ? Icons.check
+                            : current
+                                ? Icons.sports_mma
+                                : alertIcon(mode), size: 18, color: on ? bell : dim),
                     const SizedBox(width: 6),
                     Flexible(
-                      child: Text(fight.done ? 'Terminé' : on ? alertLabel(mode) : fight.category,
+                      child: Text(
+                          done
+                              ? 'Terminé'
+                              : current
+                                  ? 'En cours'
+                                  : on
+                                      ? alertLabel(mode)
+                                      : fight.category,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               color: on ? bell : dim,
@@ -324,8 +342,10 @@ class BoutRow extends StatelessWidget {
   }
 
   Widget _name(Fighter f, bool right) {
-    final flag = Text(f.flag,
-        style: const TextStyle(fontSize: 16, fontFamilyFallback: ['Emoji']));
+    final flag = Row(mainAxisSize: MainAxisSize.min, children: [
+      if (store.isFavorite(f)) const Icon(Icons.star, size: 16, color: bell),
+      Text(f.flag, style: const TextStyle(fontSize: 16, fontFamilyFallback: ['Emoji'])),
+    ]);
     final name = Flexible(
       child: FittedBox(
           fit: BoxFit.scaleDown, child: Text(f.lastName, style: poster(23))),
@@ -365,7 +385,10 @@ class _FightSheetState extends State<_FightSheet> {
             Expanded(
                 child: Text(f.blue.name, textAlign: TextAlign.right, style: poster(24))),
           ]),
-          const SizedBox(height: 10),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            _favorite(f.red),
+            _favorite(f.blue),
+          ]),
           const Row(children: [
             Expanded(child: SizedBox(height: 4, child: ColoredBox(color: redCorner))),
             Expanded(child: SizedBox(height: 4, child: ColoredBox(color: blueCorner))),
@@ -385,19 +408,38 @@ class _FightSheetState extends State<_FightSheet> {
             (AlertMode.none, 'Rien', 'Pas d’alerte pour ce combat'),
           ])
             _choice(m, title, detail),
+          TextButton.icon(
+            onPressed: () => sharePoster(widget.event, f),
+            icon: const Icon(Icons.ios_share),
+            label: const Text("Partager l'affiche"),
+          ),
         ]),
       ),
     );
   }
 
+  Widget _favorite(Fighter x) {
+    final on = widget.store.isFavorite(x);
+    return TextButton.icon(
+      style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: on ? bell : dim),
+      onPressed: () async {
+        await widget.store.toggleFavorite(x.name);
+        if (mounted) setState(() => mode = widget.store.modeOf(widget.fight));
+      },
+      icon: Icon(on ? Icons.star : Icons.star_border),
+      label: Text(on ? 'Favori' : 'Suivre'),
+    );
+  }
+
   String _when() {
     final f = widget.fight, e = widget.event;
-    if (f.done) return 'Ce combat est terminé.';
-    final t = e.estimate(f);
+    if (widget.store.isDone(e, f)) return 'Ce combat est terminé.';
+    if (widget.store.currentFight(e)?.id == f.id) return 'Ce combat est en cours ou va commencer.';
+    final t = widget.store.estimate(e, f);
     if (t == null) {
       return f.section == 'announced'
-          ? "L'ordre de passage n'est pas encore connu. Ton alerte sera réglée quand tu ouvriras l'app après l'annonce."
-          : "L'heure n'est pas encore connue. Ton alerte sera réglée quand tu ouvriras l'app après l'annonce.";
+          ? "L'ordre de passage n'est pas encore connu. Ton alerte sera réglée toute seule dès l'annonce."
+          : "L'heure n'est pas encore connue. Ton alerte sera réglée toute seule dès l'annonce.";
     }
     final text = 'Début estimé : ${frDay(t)} vers ${frTime(t)}.';
     if (mode == AlertMode.none) return text;

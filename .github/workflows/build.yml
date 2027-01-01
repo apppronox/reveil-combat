@@ -17,6 +17,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Vérifier le détecteur de fin de combat
+        run: |
+          kotlinc -nowarn android/app/src/main/kotlin/com/apppronox/reveil_combat/LiveCore.kt tool/rejeu/Rejeu.kt -include-runtime -d /tmp/rejeu.jar
+          java -jar /tmp/rejeu.jar
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
