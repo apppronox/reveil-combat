@@ -1,8 +1,6 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import 'calendar.dart';
-import 'store.dart';
 
 /// Coin rouge, coin bleu, et l'aubergine qu'ils donnent une fois mélangés.
 const night = Color(0xFF1D1630);
@@ -76,75 +74,6 @@ class CountryLine extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: size, color: bone),
       );
-}
-
-/// Photo du combattant, ou silhouette à la couleur de son coin.
-class Portrait extends StatelessWidget {
-  const Portrait(this.fighter, {super.key, required this.red});
-  final Fighter fighter;
-  final bool red;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = red ? redCorner : blueCorner;
-    final silhouette = CustomPaint(painter: _Silhouette(color), size: Size.infinite);
-    final photo = fighter.photo;
-    return ColoredBox(
-      color: color,
-      child: photo == null
-          ? silhouette
-          // Photo embarquée, sinon téléchargée une fois puis gardée, sinon silhouette.
-          : Image.asset('assets/calendar/$photo',
-              fit: BoxFit.cover,
-              alignment: const Alignment(0, -0.7),
-              width: double.infinity,
-              height: double.infinity,
-              excludeFromSemantics: true,
-              errorBuilder: (_, __, ___) => CachedNetworkImage(
-                    imageUrl: '$dataUrl$photo',
-                    fit: BoxFit.cover,
-                    width: double.infinity,
-                    height: double.infinity,
-                    alignment: const Alignment(0, -0.7),
-                    placeholder: (_, __) => silhouette,
-                    errorWidget: (_, __, ___) => silhouette,
-                  )),
-    );
-  }
-}
-
-class _Silhouette extends CustomPainter {
-  _Silhouette(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size s) {
-    final paint = Paint()..color = Color.lerp(color, night, 0.5)!;
-    final u = s.shortestSide;
-    final cx = s.width / 2;
-    final top = s.height * 0.16;
-    final head = Rect.fromCenter(
-        center: Offset(cx, top + u * 0.21), width: u * 0.33, height: u * 0.42);
-    canvas.drawOval(head, paint);
-    final neck = top + u * 0.34;
-    final shoulder = top + u * 0.58;
-    canvas.drawPath(
-      Path()
-        ..moveTo(cx - u * 0.12, neck)
-        ..lineTo(cx - u * 0.13, neck + u * 0.12)
-        ..quadraticBezierTo(cx - u * 0.42, shoulder - u * 0.08, cx - u * 0.5, shoulder + u * 0.16)
-        ..lineTo(cx - u * 0.58, s.height)
-        ..lineTo(cx + u * 0.58, s.height)
-        ..lineTo(cx + u * 0.5, shoulder + u * 0.16)
-        ..quadraticBezierTo(cx + u * 0.42, shoulder - u * 0.08, cx + u * 0.13, neck + u * 0.12)
-        ..lineTo(cx + u * 0.12, neck)
-        ..close(),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Silhouette old) => old.color != color;
 }
 
 /// Coupe en biais : le bord penché regarde l'adversaire.

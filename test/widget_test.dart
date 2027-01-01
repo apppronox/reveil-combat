@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:reveil_combat/art.dart';
 import 'package:reveil_combat/calendar.dart';
 import 'package:reveil_combat/main.dart';
 import 'package:reveil_combat/store.dart';
@@ -54,6 +55,23 @@ void main() {
     expect(parseEvents(j).first.start, DateTime(2027, 1, 16, 23));
   });
 
+  testWidgets('dessins lisibles, stables et jamais deux sosies face à face', (tester) async {
+    await tester.runAsync(Art.load);
+    Map<String, Object?> between(String a, String b, String category) =>
+        {...fight('main', a, b), 'category': category};
+    for (final c in ['Poids coqs', 'Poids mi-moyens', 'Poids lourds', 'Poids mouches femmes']) {
+      for (final names in [('Alpha', 'Alpha'), ('Bravo', 'Charlie'), ('Delta', 'Echo')]) {
+        final f = Fight.fromJson(jsonDecode(jsonEncode(between(names.$1, names.$2, c)))
+            as Map<String, dynamic>);
+        final red = Look.of(f, red: true), blue = Look.of(f, red: false);
+        expect(red == blue, isFalse);
+        expect(red, Look.of(f, red: true));
+        expect(red.woman, c.contains('femmes'));
+        expect(Art.has(red) && Art.has(blue), isTrue);
+      }
+    }
+  });
+
   test('soirée sans horaire et textes', () {
     final e = parseEvents(calendar()).last;
     expect(e.start, isNull);
@@ -69,6 +87,9 @@ void main() {
     tester.view.physicalSize = const Size(1080, 3600);
     tester.view.devicePixelRatio = 2.6;
     addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     SharedPreferences.setMockInitialValues({'calendar': jsonEncode(calendar())});
     var alerts = <dynamic>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
@@ -88,6 +109,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(alerts, hasLength(1));
     expect(alerts.single['title'], 'Echo contre Foxtrot');
+    expect(alerts.single['redLook'], startsWith('medium/'));
     expect(alerts.single['at'], DateTime(2027, 1, 17, 2, 15).millisecondsSinceEpoch);
 
     await tester.tapAt(const Offset(20, 20));

@@ -9,12 +9,9 @@ class Fighter {
         nickname = j['nickname'] as String?,
         country = j['country'] as String?,
         code = j['code'] as String?,
-        record = j['record'] as String?,
-        photo = j['photo'] as String?,
-        credit = j['credit'] as String?,
-        source = j['source'] as String?;
+        record = j['record'] as String?;
   final String name;
-  final String? nickname, country, code, record, photo, credit, source;
+  final String? nickname, country, code, record;
 
   String get lastName {
     final i = name.indexOf(' ');

@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:reveil_combat/art.dart';
 import 'package:reveil_combat/calendar.dart';
 import 'package:reveil_combat/main.dart';
 import 'package:reveil_combat/store.dart';
@@ -31,9 +32,13 @@ Future<void> _fonts() async {
 void main() {
   testWidgets('aperçus', (tester) async {
     await tester.runAsync(_fonts);
+    await tester.runAsync(Art.load);
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     SharedPreferences.setMockInitialValues({});
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       channel,
@@ -46,12 +51,6 @@ void main() {
     await store.setMode(e.fights[n - 3], AlertMode.notification);
 
     Future<void> shot(String name) async {
-      await tester.pumpAndSettle();
-      await tester.runAsync(() async {
-        for (final e in find.byType(Image).evaluate()) {
-          await precacheImage((e.widget as Image).image, e, onError: (_, __) {});
-        }
-      });
       await tester.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('apercu/$name.png'));
     }

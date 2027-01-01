@@ -21,8 +21,8 @@ object Alerts {
     const val EXTRA_MODE = "mode"
     const val EXTRA_RED = "red"
     const val EXTRA_BLUE = "blue"
-    const val EXTRA_RED_PHOTO = "redPhoto"
-    const val EXTRA_BLUE_PHOTO = "bluePhoto"
+    const val EXTRA_RED_LOOK = "redLook"
+    const val EXTRA_BLUE_LOOK = "blueLook"
     const val MODE_ALARM = "alarm"
     const val CHANNEL_ALARM = "alarm"
     const val CHANNEL_INFO = "info"
@@ -44,7 +44,7 @@ object Alerts {
         PendingIntent.getActivity(c, 1, Intent(c, MainActivity::class.java), IMMUTABLE)
 
     private val textKeys = listOf(
-        EXTRA_TITLE, EXTRA_BODY, EXTRA_MODE, EXTRA_RED, EXTRA_BLUE, EXTRA_RED_PHOTO, EXTRA_BLUE_PHOTO
+        EXTRA_TITLE, EXTRA_BODY, EXTRA_MODE, EXTRA_RED, EXTRA_BLUE, EXTRA_RED_LOOK, EXTRA_BLUE_LOOK
     )
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("native", Context.MODE_PRIVATE)

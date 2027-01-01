@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'art.dart';
 import 'calendar.dart';
 import 'look.dart';
 import 'store.dart';
@@ -43,7 +44,8 @@ class EventBody extends StatelessWidget {
     final others = event.fights.reversed.where((f) => f != main).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (main != null) ...[
-        MainEvent(main, store.modeOf(main), () => openFight(context, store, event, main)),
+        MainEvent(main, store.modeOf(main), () => openFight(context, store, event, main),
+            key: ValueKey(main.id)),
         const SizedBox(height: 20),
       ],
       if (event.fights.isEmpty)
@@ -134,14 +136,56 @@ class EventHeader extends StatelessWidget {
       );
 }
 
-class MainEvent extends StatelessWidget {
+class MainEvent extends StatefulWidget {
   const MainEvent(this.fight, this.mode, this.onTap, {super.key});
   final Fight fight;
   final AlertMode mode;
   final VoidCallback onTap;
 
   @override
+  State<MainEvent> createState() => _MainEventState();
+}
+
+class _MainEventState extends State<MainEvent> with TickerProviderStateMixin {
+  late final _breath =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 2800));
+  late final _enter =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
+  late final _slide = CurvedAnimation(parent: _enter, curve: Curves.easeOutCubic);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Respecte le réglage « supprimer les animations » du téléphone.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _enter.value = 1;
+      _breath.stop();
+    } else {
+      if (!_enter.isCompleted) _enter.forward();
+      if (!_breath.isAnimating) _breath.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _slide.dispose();
+    _enter.dispose();
+    _breath.dispose();
+    super.dispose();
+  }
+
+  /// Chaque combattant entre par son côté.
+  Widget _corner(bool red, double lean) => SlideTransition(
+        position: Tween(begin: Offset(red ? -1 : 1, 0), end: Offset.zero).animate(_slide),
+        child: ClipPath(
+          clipper: Slant(left: red, lean: lean),
+          child: Portrait(widget.fight, red: red, breath: _breath),
+        ),
+      );
+
+  @override
   Widget build(BuildContext context) {
+    final fight = widget.fight, mode = widget.mode, onTap = widget.onTap;
     final on = mode != AlertMode.none;
     return GestureDetector(
       onTap: onTap,
@@ -156,15 +200,11 @@ class MainEvent extends StatelessWidget {
             child: Stack(children: [
               Positioned(
                 left: 0, top: 0, bottom: 0, width: half - 2,
-                child: ClipPath(
-                    clipper: const Slant(left: true, lean: lean),
-                    child: Portrait(fight.red, red: true)),
+                child: _corner(true, lean),
               ),
               Positioned(
                 right: 0, top: 0, bottom: 0, width: half - 2,
-                child: ClipPath(
-                    clipper: const Slant(left: false, lean: lean),
-                    child: Portrait(fight.blue, red: false)),
+                child: _corner(false, lean),
               ),
               const Positioned.fill(
                 child: DecoratedBox(
@@ -244,7 +284,7 @@ class BoutRow extends StatelessWidget {
             height: double.infinity,
             child: ClipPath(
                 clipper: const Slant(left: true, lean: 20),
-                child: Portrait(fight.red, red: true)),
+                child: Portrait(fight, red: true)),
           ),
           Expanded(
             child: Padding(
@@ -276,7 +316,7 @@ class BoutRow extends StatelessWidget {
             height: double.infinity,
             child: ClipPath(
                 clipper: const Slant(left: false, lean: 20),
-                child: Portrait(fight.blue, red: false)),
+                child: Portrait(fight, red: false)),
           ),
         ]),
       ),
@@ -345,16 +385,6 @@ class _FightSheetState extends State<_FightSheet> {
             (AlertMode.none, 'Rien', 'Pas d’alerte pour ce combat'),
           ])
             _choice(m, title, detail),
-          for (final x in [f.red, f.blue])
-            if (x.credit != null)
-              InkWell(
-                onTap: x.source == null ? null : () => openUrl(x.source!),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text('Photo de ${x.name} : ${x.credit}, recadrée',
-                      style: const TextStyle(color: dim, fontSize: 13)),
-                ),
-              ),
         ]),
       ),
     );

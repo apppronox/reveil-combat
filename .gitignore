@@ -13,6 +13,4 @@ google-services.json
 .env
 # Calendrier copié depuis la branche "data" à la fabrication
 assets/calendar/calendar.json
-assets/calendar/photos/*
-!assets/calendar/photos/.gitkeep
 tool/apercu/

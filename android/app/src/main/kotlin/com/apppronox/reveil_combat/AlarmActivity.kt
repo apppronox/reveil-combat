@@ -1,23 +1,13 @@
 package com.apppronox.reveil_combat
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
@@ -103,8 +93,8 @@ class AlarmActivity : Activity() {
         root.addView(
             CornersView(
                 this,
-                photo(intent.getStringExtra(Alerts.EXTRA_RED_PHOTO)),
-                photo(intent.getStringExtra(Alerts.EXTRA_BLUE_PHOTO))
+                intent.getStringExtra(Alerts.EXTRA_RED_LOOK),
+                intent.getStringExtra(Alerts.EXTRA_BLUE_LOOK)
             ),
             FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         )
@@ -120,53 +110,8 @@ class AlarmActivity : Activity() {
         null
     }
 
-    private fun photo(path: String?): Bitmap? = try {
-        path?.let { assets.open("flutter_assets/$it").use(BitmapFactory::decodeStream) }
-    } catch (e: Exception) {
-        null
-    }
-
     override fun onDestroy() {
         if (AlarmService.onStopped === close) AlarmService.onStopped = null
         super.onDestroy()
-    }
-}
-
-/** Les deux coins, séparés par une coupe en biais. */
-private class CornersView(context: Context, private val red: Bitmap?, private val blue: Bitmap?) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val lean = w * 0.14f
-        canvas.drawColor(NIGHT)
-        half(canvas, red, Color.parseColor("#D93A44"), 0f, w / 2 + lean, Path().apply {
-            lineTo(w / 2 + lean, 0f); lineTo(w / 2 - lean, h); lineTo(0f, h); close()
-        })
-        half(canvas, blue, Color.parseColor("#2F6BEB"), w / 2 - lean, w, Path().apply {
-            moveTo(w / 2 + lean, 0f); lineTo(w, 0f); lineTo(w, h); lineTo(w / 2 - lean, h); close()
-        })
-        paint.shader = LinearGradient(
-            0f, h * 0.3f, 0f, h * 0.72f, Color.argb(0, 29, 22, 48), NIGHT, Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, w, h, paint)
-        paint.shader = null
-    }
-
-    private fun half(canvas: Canvas, photo: Bitmap?, color: Int, left: Float, right: Float, clip: Path) {
-        canvas.save()
-        canvas.clipPath(clip)
-        canvas.drawColor(color)
-        if (photo != null) {
-            val areaW = right - left
-            val areaH = height * 0.66f
-            val scale = maxOf(areaW / photo.width, areaH / photo.height)
-            val pw = photo.width * scale
-            val x = left + (areaW - pw) / 2
-            canvas.drawBitmap(photo, null, RectF(x, 0f, x + pw, photo.height * scale), paint)
-        }
-        canvas.restore()
     }
 }

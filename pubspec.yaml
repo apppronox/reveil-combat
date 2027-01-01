@@ -1,7 +1,7 @@
 name: reveil_combat
 description: "Réveil et alertes pour ne pas rater les combats choisis."
 publish_to: 'none'
-version: 0.3.0+3
+version: 0.4.0+4
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -10,7 +10,6 @@ dependencies:
   flutter:
     sdk: flutter
   shared_preferences: ^2.3.0
-  cached_network_image: ^3.4.0
 
 dev_dependencies:
   flutter_test:
@@ -21,7 +20,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/calendar/
-    - assets/calendar/photos/
+    - assets/fighters.json
   fonts:
     - family: Anton
       fonts:

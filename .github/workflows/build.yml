@@ -27,7 +27,6 @@ jobs:
         run: |
           git clone -q --depth 1 -b data "https://github.com/${{ github.repository }}" /tmp/data
           cp /tmp/data/calendar.json assets/calendar/
-          cp /tmp/data/photos/* assets/calendar/photos/
       - name: Compléter le projet Android (ne remplace aucun fichier existant)
         run: |
           flutter create --platforms=android --org com.apppronox --project-name reveil_combat .

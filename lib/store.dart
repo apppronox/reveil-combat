@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'art.dart';
 import 'calendar.dart';
 
 const channel = MethodChannel('reveil/alerts');
@@ -97,6 +98,11 @@ class Store extends ChangeNotifier {
     return at == null || f.done || !at.isAfter(now()) ? null : at;
   }
 
+  static String _look(Fight f, bool red) {
+    final look = Look.of(f, red: red);
+    return '${look.build}/${look.head}';
+  }
+
   Map<String, Object?> _alert(Fight f, AlertMode m, String id, String body) => {
         'id': id,
         'title': f.names,
@@ -104,8 +110,8 @@ class Store extends ChangeNotifier {
         'mode': m.name,
         'red': f.red.lastName,
         'blue': f.blue.lastName,
-        'redPhoto': f.red.photo == null ? null : 'assets/calendar/${f.red.photo}',
-        'bluePhoto': f.blue.photo == null ? null : 'assets/calendar/${f.blue.photo}',
+        'redLook': _look(f, true),
+        'blueLook': _look(f, false),
       };
 
   /// Remplace toutes les alertes programmées sur le téléphone.

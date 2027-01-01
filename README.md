@@ -7,14 +7,16 @@ App Android (Flutter) qui prévient avant les combats UFC choisis. Aucun service
 - `lib/look.dart` : couleurs, portraits, drapeaux
 - `lib/main.dart`, `lib/pages.dart` : écrans
 - `android/.../*.kt` : réveil natif
-- `tool/calendrier.mjs`, `tool/recadrer.py` : calendrier et photos, toutes les 6 h, publiés dans la branche `data`
+- `lib/art.dart` : combattants dessinés et leurs animations
+- `tool/combattants.py` : crée les dessins (`assets/fighters.json`)
+- `tool/calendrier.mjs` : calendrier, toutes les 6 h, publié dans la branche `data`
 - `data/horaires.json` : horaires à corriger à la main si besoin
 
 Les heures de chaque combat sont des **estimations**. Le signal en direct n'est pas encore branché.
 
 **Le dépôt doit rester public** : l'app lit la branche `data` sans clé.
 
-Données : Wikipédia (CC BY-SA 4.0) et Wikidata (CC0). Photos : Wikimedia Commons, crédit affiché dans l'app.
+Données : Wikipédia (CC BY-SA 4.0) et Wikidata (CC0). Les combattants sont des dessins originaux et génériques.
 Polices : Anton et Fira Sans (SIL Open Font License). Projet indépendant, sans lien avec l'UFC.
 
 `ci/debug.keystore` est une clé de TEST publique, à ne jamais utiliser pour le Play Store.

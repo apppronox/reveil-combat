@@ -1,11 +1,10 @@
-// Construit le calendrier à partir de Wikipédia, Wikidata et Wikimedia Commons (gratuit).
-// Usage : node tool/calendrier.mjs <dossier de sortie> [dossier précédent]
-import { mkdir, readFile, writeFile, access, copyFile } from 'node:fs/promises';
+// Construit le calendrier à partir de Wikipédia et Wikidata (gratuit).
+// Usage : node tool/calendrier.mjs <dossier de sortie>
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
-const [out = 'sortie', prev = ''] = process.argv.slice(2);
+const [out = 'sortie'] = process.argv.slice(2);
 const UA = { headers: { 'User-Agent': 'ReveilCombat/0.3 (https://github.com/apppronox/reveil-combat)' } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const exists = (p) => access(p).then(() => true, () => false);
 async function get(url) {
   for (let i = 0; ; i++) {
     const r = await fetch(url, UA);
@@ -170,8 +169,6 @@ for (const c of chunks(all.filter((p) => p.page), 40)) {
     const sum = (s) => ['ko', 'sub', 'dec', 'dq', 'other'].reduce((n, k) => n + num(`mma_${k}_?${s}`), 0);
     const [win, loss, draw] = [sum('win'), sum('loss'), num('mma_draw')];
     if (win + loss) p.record = `${win}-${loss}-${draw}`;
-    const pic = clean((w.match(/\|\s*image\s*=([^\n]*)/) ?? [])[1]).replace(/^(File|Image):/i, '');
-    if (/\.(jpe?g|png|webp)$/i.test(pic)) p.pic = pic;
     const nick = (w.match(/\|\s*(?:nickname|other_names)\s*=([^\n]*)/) ?? [])[1];
     p.nickname = clean((nick ?? '').split(/<br|\{\{/i)[0]).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || null;
     if (p.nickname?.length > 28) p.nickname = null;
@@ -223,7 +220,6 @@ const claims = (id, prop) => {
 await load(all.map((p) => p.qid), 'claims');
 const nations = (p) => [...claims(p.qid, 'P1532'), ...claims(p.qid, 'P27')].map((v) => v.id);
 await load(all.flatMap(nations), 'claims|labels');
-const bad = /mug.?shot|booking|arrest|sheriff|police|jail|county/i;
 const uk = new Set(['Q21', 'Q22', 'Q25', 'Q26']);
 for (const p of all) {
   for (const n of nations(p)) {
@@ -240,42 +236,11 @@ for (const p of all) {
     p.record = r.record ?? p.record;
     p.nickname = r.nickname ?? p.nickname;
   }
-  p.file = [claims(p.qid, 'P18')[0], p.pic].find((f) => f && !bad.test(f));
 }
 
-// --- 4. Photos sous licence libre (usage commercial et recadrage permis), avec crédit
-const free = (l) => /^(cc[ -]?by|cc0|public domain|pd\b)/i.test(l) && !/\b(nc|nd)\b/i.test(l);
-await mkdir(`${out}/photos`, { recursive: true });
-await mkdir(`${out}/a-recadrer`, { recursive: true });
-for (const c of chunks(all.filter((p) => p.file), 40)) {
-  const r = await api('commons.wikimedia.org', {
-    action: 'query', titles: c.map((p) => `File:${p.file}`).join('|'),
-    prop: 'imageinfo', iiprop: 'url|extmetadata|mime', iiurlwidth: '960',
-  });
-  const norm = new Map((r.query.normalized ?? []).map((x) => [x.from, x.to]));
-  const pages = new Map(r.query.pages.map((p) => [p.title, p]));
-  for (const p of c) {
-    const t = `File:${p.file}`;
-    const info = pages.get(norm.get(t) ?? t)?.imageinfo?.[0];
-    const meta = info?.extmetadata ?? {};
-    const license = clean(meta.LicenseShortName?.value);
-    if (!info || !free(license) || bad.test(`${clean(meta.Categories?.value)} ${clean(meta.ImageDescription?.value)}`)) continue;
-    const name = `${slug(p.file).slice(0, 90)}.jpg`;
-    try {
-      if (prev && (await exists(`${prev}/photos/${name}`))) {
-        await copyFile(`${prev}/photos/${name}`, `${out}/photos/${name}`);
-      } else {
-        await sleep(400);
-        await writeFile(`${out}/a-recadrer/${name}`, Buffer.from(await (await get(info.thumburl ?? info.url)).arrayBuffer()));
-      }
-      p.photo = `photos/${name}`;
-      p.credit = `${clean(meta.Artist?.value).slice(0, 80) || 'Auteur non précisé'}, ${license}`;
-      p.source = info.descriptionurl;
-    } catch (e) { console.log(`Photo ignorée, ${p.name} : ${e.message}`); }
-  }
-}
+await mkdir(out, { recursive: true });
 
-// --- 5. Horaires
+// --- 4. Horaires
 const table = JSON.parse(await readFile('data/horaires.json', 'utf8'));
 function utc(date, time, tz) {
   const guess = Date.parse(`${date}T${time}:00Z`);
@@ -300,8 +265,8 @@ function times(e) {
 const fr = (s) => clean(s).replace('Enterprise, Nevada', 'Las Vegas, Nevada').replace(/United States|U\.S\./, 'États-Unis').replace('England', 'Angleterre').replace('Japan', 'Japon')
   .replace('Australia', 'Australie').replace('Saudi Arabia', 'Arabie saoudite').replace('Brazil', 'Brésil').replace('Mexico City, Mexico', 'Mexico, Mexique');
 const pick = (k) => {
-  const { name, nickname = null, country = null, code = null, record = null, photo = null, credit = null, source = null } = people.get(k);
-  return { name, nickname, country, code, record, photo, credit, source };
+  const { name, nickname = null, country = null, code = null, record = null } = people.get(k);
+  return { name, nickname, country, code, record };
 };
 const result = {
   generated: today.toISOString(),
@@ -312,7 +277,6 @@ const result = {
 };
 await writeFile(`${out}/calendar.json`, JSON.stringify(result));
 for (const e of result.events) console.log(e.date, '|', e.title, '|', e.city, '|', e.fights.length, 'combats |', JSON.stringify(e.times));
-if (process.env.DETAIL) console.log(all.filter((p) => p.photo).map((p) => `${p.name} = ${p.file}`).join('\n'));
 console.log('Sans pays :', all.filter((p) => !p.country).map((p) => p.name).join(', '));
 const has = (k) => all.filter((p) => p[k]).length;
-console.log(`${all.length} combattants : ${has('country')} pays, ${has('record')} palmarès, ${has('nickname')} surnoms, ${has('photo')} photos`);
+console.log(`${all.length} combattants : ${has('country')} pays, ${has('record')} palmarès, ${has('nickname')} surnoms`);

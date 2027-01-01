@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'art.dart';
 import 'calendar.dart';
 import 'look.dart';
 import 'pages.dart';
@@ -9,6 +10,9 @@ import 'store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Art.load();
+  } catch (_) {/* sans dessins, l'app garde les couleurs des coins */}
   runApp(ReveilApp(store: await Store.open()));
 }
 
@@ -280,13 +284,13 @@ class _EventRow extends StatelessWidget {
                 Positioned(
                   left: 0, top: 0, bottom: 0, width: 78,
                   child: ClipPath(
-                      clipper: const _Band(), child: Portrait(f.red, red: true)),
+                      clipper: const _Band(), child: Portrait(f, red: true)),
                 ),
                 Positioned(
                   right: 0, top: 0, bottom: 0, width: 78,
                   child: ClipPath(
                       clipper: const Slant(left: false, lean: 18),
-                      child: Portrait(f.blue, red: false)),
+                      child: Portrait(f, red: false)),
                 ),
               ]),
             )
@@ -423,8 +427,6 @@ class SettingsTab extends StatelessWidget {
           ('Wikipédia', 'Cartes et palmarès, licence CC BY-SA 4.0',
               'https://en.wikipedia.org/wiki/List_of_UFC_events'),
           ('Wikidata', 'Pays des combattants, domaine public', 'https://www.wikidata.org'),
-          ('Wikimedia Commons', 'Photos recadrées, crédit dans la fiche de chaque combat',
-              'https://commons.wikimedia.org'),
         ])
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
@@ -435,7 +437,8 @@ class SettingsTab extends StatelessWidget {
           ),
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
-          child: Text("Application indépendante, sans lien avec l'UFC.",
+          child: Text(
+              "Application indépendante, sans lien avec l'UFC. Les combattants sont des dessins génériques, pas des portraits.",
               style: TextStyle(color: dim)),
         ),
       ],
