@@ -74,6 +74,18 @@ function category(w) {
   return d ? d[1] + (k.includes('women') ? ' femmes' : '') : 'Catégorie à confirmer';
 }
 
+function method(m) {
+  const k = m.toLowerCase();
+  if (k.includes('decision')) return 'Décision' + (k.includes('unanimous') ? ' unanime' : k.includes('split') ? ' partagée' : k.includes('majority') ? ' majoritaire' : '');
+  if (k.includes('no contest')) return 'Sans décision';
+  if (k.includes('draw')) return 'Match nul';
+  if (/disqualif|\bdq\b/.test(k)) return 'Disqualification';
+  if (k.includes('submission')) return 'Soumission';
+  if (/\btko\b/.test(k)) return 'TKO';
+  if (/\bko\b/.test(k)) return 'KO';
+  return m.replace(/\s*\(.*$/, '') || null;
+}
+
 // --- 1. Liste des soirées
 const today = new Date();
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
@@ -119,8 +131,13 @@ for (const e of events) {
       section = h.includes('early') ? 'early_prelims' : h.includes('prelim') ? 'prelims' : 'main';
       continue;
     }
-    const [, w, a, verb, b, , , , notes] = m.parts.map((x) => x ?? '');
-    found.push({ section, w, a, b, won: /^\s*def\b/i.test(clean(verb)), done: !/^\s*vs\.?\s*$/i.test(clean(verb)), notes: clean(notes) });
+    const [, w, a, verb, b, how, round, time, notes] = m.parts.map((x) => x ?? '');
+    const won = /^\s*def\b/i.test(clean(verb));
+    const ended = won || !!clean(how); // « no contest » et match nul s'écrivent avec « vs. »
+    found.push({
+      section, w, a, b, won, done: ended, notes: clean(notes), method: ended ? method(clean(how)) : null,
+      endRound: ended ? Number(clean(round)) || null : null, time: ended ? (clean(time).match(/^\d+:\d\d/) ?? [null])[0] : null,
+    });
   }
   found.reverse(); // ordre de passage
   const ann = t.match(/==+\s*Announced bouts\s*==+([\s\S]*?)(?=\n==|$)/i);
@@ -139,7 +156,7 @@ for (const e of events) {
     const title = /^for (the|a|an) .*championship/i.test(f.notes);
     return {
       id: `${e.date}-${[slug(red.name), slug(blue.name)].sort().join('-')}`,
-      section: f.section, category: category(f.w), title, done: f.done, winner,
+      section: f.section, category: category(f.w), title, done: f.done, winner, method: f.method ?? null, endRound: f.endRound ?? null, time: f.time ?? null,
       rounds: title || (found.length && i === announced.length + last) ? 5 : 3, red, blue,
     };
   }).filter((f) => f.red.name && f.blue.name && ![f.red.name, f.blue.name].some((n) => /^(tba|tbd|tbc|opponent.*)$/i.test(n)));
