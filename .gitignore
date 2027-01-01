@@ -1,0 +1,13 @@
+.dart_tool/
+.flutter-plugins*
+.idea/
+*.iml
+build/
+.gradle/
+local.properties
+# Ne jamais publier les vraies clés
+key.properties
+*.jks
+upload*.keystore
+google-services.json
+.env
